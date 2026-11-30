@@ -160,6 +160,10 @@ overrides:
   # drop this when get-uri moves to 6.
   basic-ftp: 6.2.5
   'zod@>=4 <4.6.6': ^4.6.6
+  # apps/server's prisma CLI > @prisma/config pins `effect` to exactly 3.20.0
+  # (still the case in 7.10.1), so no prisma bump clears GHSA-7589-6fvf-x4pw
+  # (Dependabot #229, fixed in 3.22.1). 3.22.5 is the newest aged 3.x release.
+  'effect@<3.22.1': 3.22.5
 
 # Dependencies that packages use without declaring them. They only worked
 # through accidental hoisting; under pnpm's isolated linker Metro cannot bundle
