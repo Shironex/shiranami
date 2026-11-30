@@ -29,10 +29,11 @@ overrides:
   yaml: 2.8.4
   postcss: '>=8.5.18'
   lodash: 4.18.1
-  # Exact 1.66.0 (Oct 31): apps/web and apps/landing both resolve it. 1.67.0 (Nov 3) and
-  # newer are under the 7 day release age gate that pnpm
+  # Exact 1.78.0 (Nov 23): apps/web and apps/landing both resolve it. 1.79.0 (Nov 24)
+  # and newer are under the 7 day release age gate that pnpm
   # 10.9.0 does not enforce, so a floor would pick up a too young version.
-  lucide-react: 1.66.0
+  # Relax to a floor once 1.79.0 and later have aged (from Dec 1).
+  lucide-react: 1.78.0
   react: ^19.2.6
   react-dom: ^19.2.6
   # Expo SDK 57 pins React 19.2.3 exactly, as SDK 56 did (react-native 0.86.3

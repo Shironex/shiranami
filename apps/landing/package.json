@@ -18,7 +18,7 @@
     "@react-three/postprocessing": "3.2.2",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.4.13",
-    "lucide-react": "^1.47.0",
+    "lucide-react": "^1.78.0",
     "motion": "^13.5.1",
     "postprocessing": "6.39.6",
     "react": "^19.3.0",
