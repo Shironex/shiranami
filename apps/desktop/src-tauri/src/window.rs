@@ -39,6 +39,9 @@
 //! Neutering the object covers both platforms with one mechanism, and the
 //! renderer sees an API that accepts every call and does nothing — which is
 //! exactly what `useMediaSession.ts` expects once it becomes an `invoke` shim.
+//!
+//! The volume mixer carries the same "Microsoft Edge WebView2" name for a
+//! different reason (the audio session, not SMTC); see `audio_session`.
 
 use shiranami_media_controls::system::{CloseAction, MinimizeAction};
 use tauri::{Manager as _, WebviewWindow};

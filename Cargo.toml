@@ -338,6 +338,19 @@ fs4 = { version = "0.13", default-features = false }
 # `system` is the only feature either use wants.
 sysinfo = { version = "0.38", default-features = false, features = ["system"] }
 
+# The volume mixer's session name (`shiranami-desktop`'s `audio_session`, Windows
+# only). 0.62 is the line `tauri-runtime-wry`, `wry`, `sysinfo` and `keepawake`
+# already resolve to, so this adds features to a copy already in the tree rather
+# than a second version. Only the audio-session and process-snapshot surfaces.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_Audio",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_Variant",
+] }
+
 # Phase 11 (`shiranami-downloader`).
 #
 # `zip` is the one genuinely new dependency, and it pays for two things at once
