@@ -13,6 +13,7 @@
 
 pub mod adapters;
 pub mod arch_guards;
+pub mod audio_session;
 pub mod bindings;
 pub mod boot;
 pub mod commands;
@@ -274,6 +275,9 @@ pub fn run() {
                 system::watch_autostart(&handle, &preflight.settings);
             }
             shortcuts::register(&handle, e2e);
+            if !e2e {
+                audio_session::spawn();
+            }
             // macOS has no runtime claim; its links arrive as
             // `RunEvent::Opened` in the run loop below.
             #[cfg(not(target_os = "macos"))]

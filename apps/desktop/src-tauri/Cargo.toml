@@ -163,6 +163,11 @@ shiranami-serve = { workspace = true }
 # LAN sync v0: the opt-in phone listener, started from `sync:set-enabled`.
 shiranami-sync = { workspace = true }
 
+# The volume mixer lists WebView2's audio session under "Microsoft Edge WebView2";
+# `crate::audio_session` renames it. Windows only, so no other target links it.
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
 [dev-dependencies]
 # The reference namespaces are tested against the real state composition, which
 # means a real database file and a real settings file — both temporary.
