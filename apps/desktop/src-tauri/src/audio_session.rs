@@ -78,17 +78,36 @@ pub fn spawn() {
 /// Whether `pid` is `root` or one of its descendants.
 ///
 /// `parents` maps a process id to its parent's id. The walk is bounded by the
-/// map's size, because Windows reuses process ids and a stale parent link can
-/// form a cycle that never reaches `root` or a missing entry.
+/// map's size, because a stale parent link can form a cycle that never reaches
+/// `root` or a missing entry.
+///
+/// A parent id alone is not proof. Windows keeps a dead parent's id in the
+/// child's record and reuses ids, so an unrelated process can name a parent id
+/// that now belongs to us. An edge is therefore accepted only when the parent
+/// was created no later than the child, which a reused id cannot satisfy. If
+/// either creation time is unreadable the edge is refused (fail closed).
+/// `created` is called only for processes on the walked chain, so the cost is
+/// a few handle opens per unfamiliar session, not one per process.
 #[cfg_attr(not(windows), allow(dead_code))]
-fn is_descendant(pid: u32, root: u32, parents: &HashMap<u32, u32>) -> bool {
+fn is_descendant(
+    pid: u32,
+    root: u32,
+    parents: &HashMap<u32, u32>,
+    created: &mut dyn FnMut(u32) -> Option<u64>,
+) -> bool {
     let mut current = pid;
     for _ in 0..=parents.len() {
         if current == root {
             return true;
         }
-        match parents.get(&current) {
-            Some(&parent) if parent != current => current = parent,
+        let Some(&parent) = parents.get(&current) else {
+            return false;
+        };
+        if parent == current {
+            return false;
+        }
+        match (created(parent), created(current)) {
+            (Some(parent_time), Some(child_time)) if parent_time <= child_time => current = parent,
             _ => return false,
         }
     }
@@ -118,6 +137,9 @@ mod imp {
     use windows::Win32::System::Diagnostics::ToolHelp::{
         CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
         TH32CS_SNAPPROCESS,
+    };
+    use windows::Win32::System::Threading::{
+        GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::core::{HSTRING, Interface as _, PWSTR};
 
@@ -159,6 +181,8 @@ mod imp {
 
             // Taken at most once per pass, and only when a session needs it.
             let mut parents: Option<HashMap<u32, u32>> = None;
+            // Creation times looked up so far this pass, `None` when unreadable.
+            let mut times: HashMap<u32, Option<u64>> = HashMap::new();
 
             for index in 0..devices.GetCount()? {
                 let Ok(device) = devices.Item(index) else {
@@ -182,7 +206,9 @@ mod imp {
                     }
                     if pid != root {
                         let map = parents.get_or_insert_with(process_parents);
-                        if !is_descendant(pid, root, map) {
+                        if !is_descendant(pid, root, map, &mut |id| {
+                            *times.entry(id).or_insert_with(|| creation_time(id))
+                        }) {
                             continue;
                         }
                     }
@@ -227,6 +253,21 @@ mod imp {
         }
     }
 
+    /// A process's creation time as a `FILETIME` tick count, or `None` when it
+    /// cannot be read (exited, or access denied).
+    fn creation_time(pid: u32) -> Option<u64> {
+        // SAFETY: the handle is closed on every path after a successful open;
+        // the four `FILETIME` out-parameters are plain stack values.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()?;
+            let (mut created, mut exited, mut kernel, mut user) = Default::default();
+            let read = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user);
+            let _ = CloseHandle(handle);
+            read.ok()?;
+            Some((u64::from(created.dwHighDateTime) << 32) | u64::from(created.dwLowDateTime))
+        }
+    }
+
     /// Every running process's id mapped to its parent's.
     fn process_parents() -> HashMap<u32, u32> {
         let mut parents = HashMap::new();
@@ -265,31 +306,80 @@ mod tests {
         HashMap::from([(10, 1), (20, 10), (30, 20), (40, 1), (50, 40)])
     }
 
+    /// Creation times that increase down every chain: parents are older.
+    fn times() -> HashMap<u32, u64> {
+        HashMap::from([
+            (1, 1),
+            (10, 100),
+            (20, 200),
+            (30, 300),
+            (40, 150),
+            (50, 250),
+        ])
+    }
+
+    fn check(pid: u32, root: u32, parents: &HashMap<u32, u32>, times: &HashMap<u32, u64>) -> bool {
+        is_descendant(pid, root, parents, &mut |id| times.get(&id).copied())
+    }
+
     #[test]
     fn the_root_and_its_descendants_match() {
-        let parents = tree();
-        assert!(is_descendant(10, 10, &parents));
-        assert!(is_descendant(20, 10, &parents));
-        assert!(is_descendant(30, 10, &parents));
+        let (parents, times) = (tree(), times());
+        assert!(check(10, 10, &parents, &times));
+        assert!(check(20, 10, &parents, &times));
+        assert!(check(30, 10, &parents, &times));
     }
 
     #[test]
     fn another_apps_tree_does_not_match() {
-        let parents = tree();
-        assert!(!is_descendant(40, 10, &parents));
-        assert!(!is_descendant(50, 10, &parents));
+        let (parents, times) = (tree(), times());
+        assert!(!check(40, 10, &parents, &times));
+        assert!(!check(50, 10, &parents, &times));
     }
 
     #[test]
     fn an_unknown_pid_does_not_match() {
-        assert!(!is_descendant(999, 10, &tree()));
+        assert!(!check(999, 10, &tree(), &times()));
+    }
+
+    #[test]
+    fn a_reused_parent_pid_does_not_match() {
+        // 60 was created at 50 and named parent 10, but 10 was created at 100:
+        // the id was reused after 60's real parent died.
+        let mut parents = tree();
+        parents.insert(60, 10);
+        let mut times = times();
+        times.insert(60, 50);
+        assert!(!check(60, 10, &parents, &times));
+    }
+
+    #[test]
+    fn a_reused_pid_in_the_middle_of_a_chain_does_not_match() {
+        // 70 > 30 is a stale edge: 30 is a live descendant now, but 70 predates it.
+        let mut parents = tree();
+        parents.insert(70, 30);
+        let mut times = times();
+        times.insert(70, 120);
+        assert!(!check(70, 10, &parents, &times));
+    }
+
+    #[test]
+    fn a_missing_creation_time_fails_closed() {
+        let parents = tree();
+        let mut times = times();
+        times.remove(&30);
+        assert!(!check(30, 10, &parents, &times));
+        let mut times = self::times();
+        times.remove(&10);
+        assert!(!check(20, 10, &parents, &times));
     }
 
     #[test]
     fn a_parent_cycle_terminates() {
         let parents = HashMap::from([(5, 6), (6, 5), (7, 7)]);
-        assert!(!is_descendant(5, 10, &parents));
-        assert!(!is_descendant(7, 10, &parents));
+        let times = HashMap::from([(5, 1), (6, 1), (7, 1)]);
+        assert!(!check(5, 10, &parents, &times));
+        assert!(!check(7, 10, &parents, &times));
     }
 
     #[test]
