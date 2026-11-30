@@ -19,11 +19,6 @@ overrides:
   # relax to a floor once 7.2.0 has aged.
   '@asamuzakjp/css-color': 7.1.9
   path-to-regexp: 8.4.0
-  # apps/server declares `^5.8.5`; the exact pin below it was blocking
-  # fastify's own patched release (schema-validation bypass +
-  # X-Forwarded-* spoofing fixes). Floor, not pin, so patch releases
-  # keep flowing.
-  'fastify@<5.12.6': 5.12.7
   axios: 1.18.1
   fast-uri: ^3.1.9
   # apps/landing's @astrojs/react wants `^5.8.1`; the pin below was
