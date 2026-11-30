@@ -21,15 +21,15 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@typescript-eslint/utils": "8.70.1",
+    "@typescript-eslint/utils": "8.74.0",
     "micromatch": "^4.0.8"
   },
   "devDependencies": {
     "@types/micromatch": "^4.0.9",
     "@types/node": "^22.20.4",
-    "@typescript-eslint/parser": "8.70.1",
-    "@typescript-eslint/rule-tester": "8.70.1",
-    "eslint": "^10.11.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "@typescript-eslint/rule-tester": "8.74.0",
+    "eslint": "^10.15.0",
     "tsup": "^8.5.1",
     "typescript": "^6.0.2",
     "vitest": "^4.1.7"

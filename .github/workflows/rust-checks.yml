@@ -134,6 +134,39 @@ jobs:
       - name: Drift guard is not vacuous
         run: pnpm verify:drift-guard
 
+  rust-audit:
+    # Advisory, not a gate: RustSec publishes against crates we already lock, so
+    # a green branch can go red with no code change, and nothing else in CI reads
+    # RustSec. The job is allowed to fail so the report is one click away
+    # without blocking a merge on someone else's advisory; read it when it goes
+    # red and bump with a precise `cargo update -p <crate>`.
+    name: Rust advisories (cargo audit, non-blocking)
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    env:
+      CARGO_AUDIT_VERSION: 0.22.2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Install pinned Rust toolchain
+        run: rustup show
+
+      # Cached by tool version, so a normal run is a restore plus the audit.
+      - name: Cache cargo-audit
+        id: cargo-audit-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cargo/bin/cargo-audit
+          key: ${{ runner.os }}-cargo-audit-${{ env.CARGO_AUDIT_VERSION }}
+
+      - name: Install cargo-audit
+        if: steps.cargo-audit-cache.outputs.cache-hit != 'true'
+        run: cargo install cargo-audit --locked --version "$CARGO_AUDIT_VERSION"
+
+      - name: Audit Cargo.lock
+        run: cargo audit
+
   rust-cross-check:
     # souvlaki, taskbar progress, WebView2 browser args and the macOS keychain
     # bindings are all cfg-gated, so a Linux-only lint never compiles them.
