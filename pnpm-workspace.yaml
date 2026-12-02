@@ -58,7 +58,7 @@ overrides:
   tmp: 0.2.7
   'shell-quote@<1.11.0': ^1.11.0
   form-data: 4.0.6
-  ws: 8.21.0
+  ws: 8.23.0
   tar: 7.5.21
   js-yaml: ^4.3.2
   piscina: 4.9.4
@@ -142,13 +142,13 @@ overrides:
   '@monogrid/gainmap-js': 3.4.0
   draco3d: 1.5.7
   # Expo SDK 57.0.32 (@expo/cli, @expo/config, @expo/metro-config) asks for
-  # glob ^14.0.3. glob 14.0.4 and its minimatch 11.0.5 and
-  # @isaacs/nonrecursive-glob-match 1.1.0 came out on November 5 and 6, under
-  # the 7 day release age gate that pnpm 10.9.0 does not enforce. Held at the
-  # last aged releases, which already carry the glob and minimatch advisory
-  # fixes; relax to floors once they have aged.
+  # glob ^14.0.3. glob 14.0.4 and @isaacs/nonrecursive-glob-match 1.1.0 came
+  # out on November 5 and 6, under the 7 day release age gate that pnpm 10.9.0
+  # does not enforce. Held at the last aged releases; minimatch 11.0.9
+  # (Nov 16) is the newest aged release and carries the GHSA-cf2h-pxjq-68xw
+  # fix (11.0.7). Relax to floors once the newer ones have aged.
   'glob@14': 14.0.3
-  'minimatch@11': 11.0.4
+  'minimatch@11': 11.0.9
   '@isaacs/nonrecursive-glob-match@1': 1.0.3
   'ip-address@<10.7.4': 10.7.5
   # apps/desktop's @wdio/cli > @wdio/utils > @puppeteer/browsers > proxy-agent >
@@ -160,6 +160,11 @@ overrides:
   # drop this when get-uri moves to 6.
   basic-ftp: 6.2.5
   'zod@>=4 <4.6.6': ^4.6.6
+  # prisma (apps/server) > @prisma/config pulls effect 3.20.0: ReDoS in
+  # Schema.TemplateLiteral (GHSA-7589-6fvf-x4pw), fixed from 3.22.1. Exact
+  # 3.22.5 (Nov 19): 3.22.6 came out Dec 2, under the 7 day release age gate
+  # that pnpm 10.9.0 does not enforce. Relax to a floor once it has aged.
+  effect@3: 3.22.5
 
 # Dependencies that packages use without declaring them. They only worked
 # through accidental hoisting; under pnpm's isolated linker Metro cannot bundle
