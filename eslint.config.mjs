@@ -192,7 +192,21 @@ export default defineConfig(
         'error',
         { sharedFeatures: ['shared', 'ui', 'companion'] },
       ],
-      'noctcore-react/max-hooks-per-file': 'error',
+      // The published default checks only the .ts buckets; the .tsx forms
+      // count too.
+      'noctcore-react/max-hooks-per-file': [
+        'error',
+        {
+          fileSuffixes: [
+            '.hooks.ts',
+            '.hooks.tsx',
+            '.queries.ts',
+            '.queries.tsx',
+            '.mutations.ts',
+            '.mutations.tsx',
+          ],
+        },
+      ],
       'noctcore-code-quality/interface-prefix-i': 'error',
     },
   },
