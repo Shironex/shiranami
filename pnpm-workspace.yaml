@@ -71,7 +71,7 @@ overrides:
   # apps/web declares this directly; same @vitest/mocker dependency as
   # @vitest/browser above, needs the same floor for the same reason.
   '@vitest/browser-playwright': '>=4.1.12 <5'
-  # One patch above the workspace root's and packages/eslint-plugin's prior
+  # One patch above the workspace root's prior
   # floor — same @vitest/mocker path-traversal fix. Bounded below 5.0.0 — an
   # unbounded floor here resolves to vitest 5.x, which breaks
   # @vitest/coverage-v8 and @vitest/browser-playwright peers (still on 4.x);

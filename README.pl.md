@@ -234,7 +234,6 @@ shiranami/
 ├── docs/                 # Notatki projektu, CI, audyty i materiały release'owe
 ├── packages/
 │   ├── contracts/        # Wspólne kontrakty API, generowane z Rusta
-│   ├── eslint-plugin/    # Własne reguły lintera
 │   └── shared/           # Wspólne typy i stałe
 └── scripts/              # Skrypty wersjonowania i budowania
 ```

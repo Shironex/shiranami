@@ -66,7 +66,7 @@ export async function checkEslintConfigNoWarn(root: string): Promise<IViolation[
   const failures: IViolation[] = failedProbes.map(({ probe, error }) => ({
     file: join(root, CONFIG_BASENAME),
     rule: RULE_ID,
-    message: `Could not resolve the effective ESLint config for the "${probe}" file shape (run \`pnpm --filter @shiranami/eslint-plugin build\` so the plugin dist exists): ${String(error)}`,
+    message: `Could not resolve the effective ESLint config for the "${probe}" file shape: ${String(error)}`,
   }));
 
   const warnings: IViolation[] = [...warnRules].sort().map(ruleId => ({
