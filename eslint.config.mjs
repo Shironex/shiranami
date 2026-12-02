@@ -7,11 +7,14 @@ import eslintConfigPrettier from 'eslint-config-prettier/flat';
 import globals from 'globals';
 import react from 'eslint-plugin-react';
 import reactHooks from 'eslint-plugin-react-hooks';
-import shiranami from '@shiranami/eslint-plugin';
+import noctcoreArchitecture from '@noctcore/eslint-plugin-architecture';
+import noctcoreCodeQuality from '@noctcore/eslint-plugin-code-quality';
+import noctcoreContracts from '@noctcore/eslint-plugin-contracts';
+import noctcoreReact from '@noctcore/eslint-plugin-react';
 
 // Files where a hard process exit is legitimate (the server entrypoints and
 // repo scripts).
-const PROCESS_EXIT_ALLOWLIST = ['apps/server/**', 'scripts/**', '**/scripts/**', 'tools/**'];
+const PROCESS_EXIT_ALLOWLIST = ['**/apps/server/**', '**/scripts/**', '**/tools/**'];
 
 // Feature folders migrated to the per-component (folder-per-component) convention.
 // The Tier C architecture rules apply as `error` only to these; add one entry per
@@ -60,7 +63,10 @@ export default defineConfig(
   eslintConfigPrettier,
   {
     plugins: {
-      shiranami,
+      'noctcore-architecture': noctcoreArchitecture,
+      'noctcore-code-quality': noctcoreCodeQuality,
+      'noctcore-contracts': noctcoreContracts,
+      'noctcore-react': noctcoreReact,
     },
     languageOptions: {
       ecmaVersion: 2022,
@@ -84,27 +90,27 @@ export default defineConfig(
       '@typescript-eslint/no-explicit-any': 'error',
       '@typescript-eslint/no-empty-object-type': 'off',
       '@typescript-eslint/no-require-imports': 'off',
-      // Custom @shiranami/eslint-plugin rules. Severity is 'error' or 'off',
+      // Custom @noctcore/eslint-plugin-* rules. Severity is 'error' or 'off',
       // never 'warn' (enforced by the eslint-config-no-warn meta-rule).
-      'shiranami/no-narration-comments': 'error',
-      'shiranami/no-error-stringify': 'error',
-      'shiranami/no-template-trim-empty-ternary': 'error',
-      'shiranami/props-must-be-visual': 'error',
-      'shiranami/no-process-exit': ['error', { allowedFiles: PROCESS_EXIT_ALLOWLIST }],
-      'shiranami/no-historical-comments': 'error',
-      'shiranami/no-pr-reference-comments': 'error',
-      // Dormant rules (present but disabled — high churn or missing prerequisite).
-      'shiranami/prefer-early-return': 'off',
-      'shiranami/interface-prefix-i': 'off',
-      'shiranami/no-direct-process-env': 'off',
-      'shiranami/no-bare-date-now': 'off',
+      'noctcore-code-quality/no-narration-comments': 'error',
+      'noctcore-contracts/no-error-stringify': 'error',
+      'noctcore-code-quality/no-template-trim-empty-ternary': 'error',
+      'noctcore-react/props-must-be-visual': 'error',
+      'noctcore-code-quality/no-process-exit': ['error', { allowIn: PROCESS_EXIT_ALLOWLIST }],
+      'noctcore-code-quality/no-historical-comments': 'error',
+      'noctcore-code-quality/no-pr-reference-comments': 'error',
+      // Dormant rules (present but disabled: high churn or missing prerequisite).
+      'noctcore-code-quality/prefer-early-return': 'off',
+      'noctcore-code-quality/interface-prefix-i': 'off',
+      'noctcore-contracts/no-direct-process-env': 'off',
+      'noctcore-code-quality/no-bare-date-now': 'off',
     },
   },
   // no-focused-tests is scoped to test files only.
   {
     files: ['**/*.{test,spec}.{ts,tsx}', '**/test/**/*.{ts,tsx}', '**/e2e/**/*.{ts,tsx}'],
     rules: {
-      'shiranami/no-focused-tests': 'error',
+      'noctcore-code-quality/no-focused-tests': 'error',
     },
   },
   // React + React Hooks, scoped to the renderer (apps/web).
@@ -175,37 +181,59 @@ export default defineConfig(
     files: [`${MIGRATED_COMPONENTS_GLOB}/*.{ts,tsx}`],
     ignores: [`${MIGRATED_COMPONENTS_GLOB}/*.{stories,test}.{ts,tsx}`, MIGRATED_FEATURE_ROOT_FILES],
     rules: {
-      'shiranami/component-folder-structure': 'error',
-      'shiranami/index-must-reexport-default': 'error',
-      // includeNestedComponents also covers the component files that are not
-      // entry shells — sub-components inside another component's folder and
-      // loose `.tsx` at a feature root — which otherwise escape every body rule.
-      'shiranami/no-state-in-component-body': ['error', { includeNestedComponents: true }],
-      'shiranami/no-jsx-computation': 'error',
+      'noctcore-architecture/component-folder-structure': ['error', { requireOwnFolder: true }],
+      'noctcore-architecture/index-must-reexport-default': 'error',
+      'noctcore-react/no-state-in-component-body': 'error',
+      'noctcore-react/no-jsx-computation': 'error',
       // shared = cross-feature escape hatch; ui = shadcn primitives (skipped dir);
       // companion = the resident sprite, perched across player/now-playing/
       // sanctuary by design (research-visual Part 2).
-      'shiranami/no-cross-feature-imports': [
+      'noctcore-architecture/no-cross-feature-imports': [
         'error',
         { sharedFeatures: ['shared', 'ui', 'companion'] },
       ],
-      'shiranami/max-hooks-per-file': 'error',
-      'shiranami/interface-prefix-i': 'error',
+      // The published default checks only the .ts buckets; the .tsx forms
+      // count too.
+      'noctcore-react/max-hooks-per-file': [
+        'error',
+        {
+          fileSuffixes: [
+            '.hooks.ts',
+            '.hooks.tsx',
+            '.queries.ts',
+            '.queries.tsx',
+            '.mutations.ts',
+            '.mutations.tsx',
+          ],
+        },
+      ],
+      'noctcore-code-quality/interface-prefix-i': 'error',
     },
   },
   // Composition roots keep every Tier C rule above except no-cross-feature-imports.
   {
     files: [`${COMPOSITION_ROOTS_GLOB}/*.{ts,tsx}`],
     rules: {
-      'shiranami/no-cross-feature-imports': 'off',
+      'noctcore-architecture/no-cross-feature-imports': 'off',
     },
   },
-  // The flat renderer hook modules are hook buckets too — same grab-bag risk as
-  // a colocated `<Name>.queries.ts`, and previously outside every Tier C glob.
+  // CompactPlayer lazy-loads LyricsPanel when the user opens lyrics in compact
+  // mode. Allow only `lyrics` here so the rest of `player` stays isolated.
+  {
+    files: ['apps/web/src/components/player/CompactPlayer/CompactPlayer.tsx'],
+    rules: {
+      'noctcore-architecture/no-cross-feature-imports': [
+        'error',
+        { sharedFeatures: ['shared', 'ui', 'companion', 'lyrics'] },
+      ],
+    },
+  },
+  // The flat renderer hook modules are hook buckets too, with the same grab-bag
+  // risk as a colocated `<Name>.queries.ts`, and previously outside every Tier C glob.
   {
     files: ['apps/web/src/hooks/**/*.{ts,tsx}'],
     rules: {
-      'shiranami/max-hooks-per-file': 'error',
+      'noctcore-react/max-hooks-per-file': ['error', { fileSuffixes: ['.ts', '.tsx'] }],
     },
   },
   // Hook-bucket backlog: query modules that predate the limit. The count in the
@@ -216,7 +244,7 @@ export default defineConfig(
       'apps/web/src/hooks/queries/useSmartPlaylists.ts', // 7 exported hooks
     ],
     rules: {
-      'shiranami/max-hooks-per-file': 'off',
+      'noctcore-react/max-hooks-per-file': 'off',
     },
   },
   {
@@ -236,7 +264,6 @@ export default defineConfig(
       // schemas. Nothing in either is authored here.
       '**/target/**',
       'apps/desktop/src-tauri/gen/**',
-      'packages/eslint-plugin/dist/**',
       '.design-sync/**',
       // Agent worktrees are whole checkouts of this repo nested inside it. They
       // have their own `eslint.config.mjs` and their own (often unbuilt)

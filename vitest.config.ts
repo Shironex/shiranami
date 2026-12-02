@@ -6,7 +6,6 @@ export default defineConfig({
       'apps/web/vitest.config.ts',
       'packages/shared/vitest.config.ts',
       'packages/contracts/vitest.config.ts',
-      'packages/eslint-plugin/vitest.config.ts',
       'apps/server/vitest.config.ts',
     ],
     coverage: {
@@ -15,7 +14,6 @@ export default defineConfig({
         'apps/web/src/**/*.{ts,tsx}',
         'packages/shared/src/**/*.ts',
         'packages/contracts/src/**/*.ts',
-        'packages/eslint-plugin/src/**/*.ts',
         'apps/server/src/**/*.ts',
       ],
       exclude: [

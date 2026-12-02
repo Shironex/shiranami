@@ -53,11 +53,10 @@ jobs:
               - 'packages/shared/**'
             contracts:
               - 'packages/contracts/**'
-            # Custom lint rules + the lint-meta runner and codegen scripts:
-            # they gate every other package, so a change here has to run the
-            # full code battery even when no app source moved.
+            # The lint-meta runner and codegen scripts: they gate every other
+            # package, so a change here has to run the full code battery even
+            # when no app source moved.
             tooling:
-              - 'packages/eslint-plugin/**'
               - 'tools/**'
             web:
               - 'apps/web/**'

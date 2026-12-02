@@ -234,7 +234,6 @@ shiranami/
 ├── docs/                 # Project notes, CI docs, audits, and release research
 ├── packages/
 │   ├── contracts/        # Shared API contracts, generated from Rust
-│   ├── eslint-plugin/    # In-house lint rules
 │   └── shared/           # Shared types and constants
 └── scripts/              # Versioning and build helpers
 ```
