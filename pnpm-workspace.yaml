@@ -144,11 +144,23 @@ overrides:
   # Expo SDK 57.0.32 (@expo/cli, @expo/config, @expo/metro-config) asks for
   # glob ^14.0.3. glob 14.0.4 and @isaacs/nonrecursive-glob-match 1.1.0 came
   # out on November 5 and 6, under the 7 day release age gate that pnpm 10.9.0
-  # does not enforce. Held at the last aged releases; minimatch 11.0.9
-  # (Nov 16) is the newest aged release and carries the GHSA-cf2h-pxjq-68xw
-  # fix (11.0.7). Relax to floors once the newer ones have aged.
-  'glob@14': 14.0.3
-  'minimatch@11': 11.0.9
+  # does not enforce. Held at the last aged releases; glob 14.0.7 (Nov 29) and
+  # minimatch 11.0.10 (Nov 30) are the newest aged releases and carry the
+  # GHSA-c6wh-w8c3-cv3g and GHSA-3924-r96c-gp9w fixes (14.0.6 and 11.0.10).
+  # glob 13.0.7 (Nov 6) fixes GHSA-3g3m-2fjr-6pw4 on the 13 line. Relax to
+  # floors once the newer ones have aged.
+  'glob@14': 14.0.7
+  'glob@13': 13.0.7
+  'minimatch@11': 11.0.10
+  # cross-spawn 7.0.6 (eslint and others): GHSA-ghv9-86vm-4v8m and two more,
+  # fixed from 7.1.1. Floor on the 7 line; 7.1.2 is Nov 29, aged.
+  'cross-spawn@<7.1.1': ^7.1.1
+  # @expo/cli and @expo/code-signing-certificates pull node-forge 1.4.2; six
+  # advisories, fixed from 1.4.4 (Nov 23).
+  'node-forge@<1.4.4': ^1.4.4
+  # vite's optional terser peer resolved 5.47.1; GHSA-6jpm-p5cq-9q44, fixed
+  # from 5.51.3 (5.51.4 is Nov 20, aged).
+  'terser@<5.51.3': ^5.51.3
   '@isaacs/nonrecursive-glob-match@1': 1.0.3
   'ip-address@<10.7.4': 10.7.5
   # apps/desktop's @wdio/cli > @wdio/utils > @puppeteer/browsers > proxy-agent >
