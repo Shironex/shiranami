@@ -78,10 +78,11 @@ overrides:
   # that major jump is tracked separately as a Phase 3 migration.
   vitest: '>=4.1.12 <5'
   esbuild: '>=0.28.1'
-  # Pinned at 8.3.5 (fixes the 8.0-8.1.5 and 8.3.0-8.3.2 advisories): a floor
-  # resolves 8.3.6 or newer, which is under the 7 day release age gate that
-  # pnpm 10.9.0 does not enforce. Relax to a floor once those have aged.
-  vite: 8.3.5
+  # Pinned at 8.3.7 (fixes the 8.0-8.1.5 and 8.3.0-8.3.2 advisories, and
+  # GHSA-p4f5-76q4-ffq7, the dev server RCE in 8.3.5 and 8.3.6). Exact, not a
+  # floor: a floor resolves the newest 8.x, which can be under the 7 day
+  # release age gate that pnpm 10.9.0 does not enforce.
+  vite: 8.3.7
   # Bounded below 8.0.0: every consumer here (babel-preset-expo, react-native,
   # jest, @sentry/bundler-plugins) declares the 7 line, and an unbounded floor
   # resolved Babel 8 for all of them.
