@@ -1,5 +1,7 @@
 import { requireOptionalNativeModule } from 'expo';
 
+type EventSubscription = { remove: () => void };
+
 /** Why something could not be done, from yt-dlp's message or the phone. */
 const FAILURES = [
   /** YouTube wants a sign-in to show this is no robot. */
@@ -37,11 +39,29 @@ export interface YouTubeVideo {
   thumbnail: string;
 }
 
+/** A song on its way to the phone, or there and waiting to be added to the library. */
+export interface YouTubeSave extends Omit<YouTubeVideo, 'thumbnail'> {
+  state: 'queued' | 'offline' | 'preparing' | 'saving' | 'saved' | 'failed';
+  error: YouTubeFailure | null;
+  /** Bytes. */
+  written: number;
+  /** Bytes, 0 until YouTube says. */
+  total: number;
+  /** Paths of the finished song and its cover. */
+  file: string | null;
+  cover: string | null;
+}
+
 interface NativeYouTubeAudio {
   /** False on phones that are not 64-bit ARM. */
   supported: boolean;
   search(query: string): Promise<string>;
   ytDlpVersion(): Promise<string>;
+  saves(): Promise<YouTubeSave[]>;
+  save(video: Omit<YouTubeVideo, 'thumbnail'>): Promise<void>;
+  cancelSave(videoId: string): Promise<void>;
+  forgetSave(videoId: string): Promise<void>;
+  addListener(event: 'onSavesChanged', listener: () => void): EventSubscription;
 }
 
 /** Null where the native module is not built in (web, iOS, Jest). */
@@ -69,4 +89,31 @@ export async function searchVideos(query: string): Promise<YouTubeVideo[]> {
 /** The version in use. Reading it does not start Python. */
 export async function ytDlpVersion(): Promise<string> {
   return module().ytDlpVersion();
+}
+
+/** Everything in the save queue, oldest first. It is kept natively and outlives the app's process. */
+export async function listSaves(): Promise<YouTubeSave[]> {
+  return native?.supported ? native.saves() : [];
+}
+
+/** Puts a song in line, or a failed one back in it. Saving goes on without the app's screen. */
+export async function startSave({ id, title, uploader, duration }: YouTubeVideo): Promise<void> {
+  await module().save({ id, title, uploader, duration });
+}
+
+/** Takes a song out of the line and removes what was downloaded of it. */
+export async function cancelSave(videoId: string): Promise<void> {
+  await module().cancelSave(videoId);
+}
+
+/** Drops a finished or failed entry. The files of a finished one stay. */
+export async function forgetSave(videoId: string): Promise<void> {
+  await module().forgetSave(videoId);
+}
+
+/** Calls `listener` whenever something in the queue changed. */
+export function addSavesListener(listener: () => void): () => void {
+  if (!native?.supported) return () => undefined;
+  const subscription = native.addListener('onSavesChanged', listener);
+  return () => subscription.remove();
 }
