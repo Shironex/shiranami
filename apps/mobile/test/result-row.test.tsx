@@ -1,30 +1,21 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { ResultRow } from '@/components/search/ResultRow';
-import type { SearchResult } from '@/lib/types';
+import { VIDEO, makeSave } from './support/youtube-audio';
 
 jest.mock('@/context/SettingsContext', () => ({
   useSettingsContext: () => ({ settings: { placeholderArt: 'kanji' } }),
 }));
 
-const RESULT: SearchResult = {
-  id: 'abcdefghijk',
-  title: 'Snowfall',
-  uploader: 'Night Band',
-  duration: 214,
-  thumbnail: '',
-  url: 'https://www.youtube.com/watch?v=abcdefghijk',
-};
-
 async function renderRow(props: Partial<Parameters<typeof ResultRow>[0]> = {}) {
   const handlers = { onPress: jest.fn(), onSave: jest.fn(), onCancel: jest.fn() };
   await render(
     <ResultRow
-      result={RESULT}
+      result={VIDEO}
       active={false}
       playing={false}
       loading={false}
       saved={false}
-      job={undefined}
+      save={undefined}
       playError={null}
       {...handlers}
       {...props}
@@ -46,7 +37,9 @@ describe('ResultRow', () => {
   });
 
   it('shows progress while saving and cancels on the cross', async () => {
-    const { onCancel } = await renderRow({ job: { status: 'saving', progress: 0.42 } });
+    const { onCancel } = await renderRow({
+      save: makeSave({ state: 'saving', written: 42, total: 100 }),
+    });
 
     expect(screen.getByText('Saving 42%')).toBeTruthy();
     await fireEvent.press(screen.getByLabelText('Stop saving Snowfall'));
@@ -62,7 +55,7 @@ describe('ResultRow', () => {
   });
 
   it('shows why a save or a play failed', async () => {
-    await renderRow({ job: { status: 'failed', error: "Can't reach the server" } });
-    expect(screen.getByText("Can't reach the server")).toBeTruthy();
+    await renderRow({ save: makeSave({ state: 'failed', error: 'network' }) });
+    expect(screen.getByText("Can't reach YouTube")).toBeTruthy();
   });
 });

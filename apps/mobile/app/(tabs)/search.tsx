@@ -2,8 +2,8 @@ import { useCallback, useMemo } from 'react';
 import { ActivityIndicator, Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Search from 'lucide-react-native/icons/search';
+import { SectionHeader } from '@/components/library/SectionHeader';
 import { useDockInset } from '@/components/nav/Dock';
-import { NoServer } from '@/components/search/NoServer';
 import { ResultRow } from '@/components/search/ResultRow';
 import { SearchNotice } from '@/components/search/SearchNotice';
 import { Avatar } from '@/components/ui/avatar';
@@ -11,46 +11,43 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SearchField } from '@/components/ui/search-field';
 import { Text } from '@/components/ui/text';
 import { WindowHeader, useWindowInset, useWindowScroll } from '@/components/window/WindowHeader';
-import { useSettingsContext } from '@/context/SettingsContext';
 import { useYouTubeSave } from '@/hooks/useYouTubeSave';
 import { useYouTubeSearch } from '@/hooks/useYouTubeSearch';
 import { useYouTubeStream } from '@/hooks/useYouTubeStream';
-import { serverAddress } from '@/lib/server-address';
 import { colors } from '@/lib/theme';
 import type { SearchResult } from '@/lib/types';
-import { youtubeTrackId } from '@/lib/youtube-save';
+import { coverUrl, youtubeTrackId } from '@/lib/youtube-save';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 
 type Item =
   | { type: 'suggestion'; key: string; text: string }
   | { type: 'result'; key: string; result: SearchResult };
 
-/** Without a server there is nothing to search, so no field and no request. */
+/** YouTube, straight from this phone. */
 export default function SearchScreen() {
-  const { settings, loaded } = useSettingsContext();
-  if (loaded && !serverAddress(settings.serverUrl)) return <NoServer />;
-  return <YouTubeSearch />;
-}
-
-function YouTubeSearch() {
   const bottomInset = useDockInset();
   const topInset = useWindowInset();
   const { scrollY, onScroll } = useWindowScroll();
   const { query, setQuery, searched, results, suggestions, loading, error, search, retry, clear } =
     useYouTubeSearch();
   const { streamResult, streaming, failed } = useYouTubeStream();
-  const { jobs, savedIds, save, cancel } = useYouTubeSave();
+  const { saves, savedIds, save, cancel, clearFailed } = useYouTubeSave();
   const currentTrackId = usePlayerStore(s => s.currentTrack?.id);
   const isPlaying = usePlayerStore(s => s.isPlaying);
+  const playerError = usePlayerStore(s => s.error);
 
   const showSuggestions = suggestions.length > 0 && !loading;
-  const items = useMemo<Item[]>(
-    () =>
-      showSuggestions
-        ? suggestions.map(text => ({ type: 'suggestion', key: `s:${text}`, text }))
-        : results.map(result => ({ type: 'result', key: result.id, result })),
-    [showSuggestions, suggestions, results]
-  );
+  // Before a search the tab shows the songs on their way to the phone.
+  const showSaves = !query && saves.length > 0;
+  const items = useMemo<Item[]>(() => {
+    if (showSuggestions) {
+      return suggestions.map(text => ({ type: 'suggestion', key: `s:${text}`, text }));
+    }
+    const videos = showSaves
+      ? saves.map(video => ({ ...video, thumbnail: coverUrl(video.id) }))
+      : results;
+    return videos.map(result => ({ type: 'result', key: result.id, result }));
+  }, [showSuggestions, suggestions, showSaves, saves, results]);
 
   const renderItem = useCallback(
     ({ item }: { item: Item }) => {
@@ -70,15 +67,20 @@ function YouTubeSearch() {
         );
       }
       const { result } = item;
+      const active = currentTrackId === youtubeTrackId(result.id);
+      const saved = savedIds.has(result.id);
+      let playError: string | null = null;
+      if (failed?.id === result.id) playError = failed.message;
+      else if (active && playerError && !saved) playError = 'The stream broke off, tap to go on';
       return (
         <ResultRow
           result={result}
-          active={currentTrackId === youtubeTrackId(result.id)}
+          active={active}
           playing={isPlaying}
           loading={streaming === result.id}
-          saved={savedIds.has(result.id)}
-          job={jobs[result.id]}
-          playError={failed?.id === result.id ? failed.message : null}
+          saved={saved}
+          save={saves.find(s => s.id === result.id)}
+          playError={playError}
           onPress={() => streamResult(result)}
           onSave={() => save(result)}
           onCancel={() => cancel(result.id)}
@@ -88,9 +90,10 @@ function YouTubeSearch() {
     [
       currentTrackId,
       isPlaying,
+      playerError,
       streaming,
       savedIds,
-      jobs,
+      saves,
       failed,
       search,
       streamResult,
@@ -115,6 +118,15 @@ function YouTubeSearch() {
         </View>
       )}
       {loading && <ActivityIndicator color={colors.primary} className="py-8" />}
+      {showSaves && (
+        <View className="-mx-3">
+          <SectionHeader
+            title="Saving to this phone"
+            action={saves.some(s => s.state === 'failed') ? 'Clear failed' : undefined}
+            onAction={clearFailed}
+          />
+        </View>
+      )}
     </View>
   );
 

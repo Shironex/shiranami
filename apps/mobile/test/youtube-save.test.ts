@@ -1,171 +1,135 @@
-import type { AudioLink } from '@/lib/api';
-import type { SearchResult } from '@/lib/types';
-import {
-  SaveCancelledError,
-  isSaved,
-  saveYouTubeTrack,
-  youtubeTrackId,
-  type SaveDeps,
-} from '@/lib/youtube-save';
+import { migrateDbIfNeeded } from '@/lib/db';
+import { loadLibrary } from '@/lib/library';
+import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useYouTubeSaveStore } from '@/stores/useYouTubeSaveStore';
+import type { YouTubeSave } from '@/modules/youtube-audio';
+import { openTestDb } from './support/sqlite';
+import { VIDEO, finishedSave, makeSave } from './support/youtube-audio';
 
-const RESULT: SearchResult = {
-  id: 'abcdefghijk',
-  title: 'Snowfall',
-  uploader: 'Night Band',
-  duration: 214,
-  thumbnail: 'https://i.ytimg.com/vi/abcdefghijk/hq720.jpg',
-  url: 'https://www.youtube.com/watch?v=abcdefghijk',
+/** The native queue: what the module would keep on disk. */
+const mockNative = {
+  saves: [] as YouTubeSave[],
+  start: jest.fn(async () => undefined),
 };
 
-const LINK: AudioLink = {
-  url: 'http://server/api/youtube/audio/abcdefghijk?t=1.x',
-  expiresAt: 2_000_000_000,
-  ext: 'm4a',
-  size: 1000,
-};
+jest.mock('@/modules/youtube-audio', () => ({
+  ...jest.requireActual('@/modules/youtube-audio'),
+  listSaves: jest.fn(async () => mockNative.saves),
+  startSave: () => mockNative.start(),
+  cancelSave: jest.fn(async (id: string) => {
+    mockNative.saves = mockNative.saves.filter(s => s.id !== id);
+  }),
+  forgetSave: jest.fn(async (id: string) => {
+    mockNative.saves = mockNative.saves.filter(s => s.id !== id);
+  }),
+}));
 
-function fakeDeps(overrides: Partial<SaveDeps> = {}, existing: string[] = []) {
-  const rows = new Set(existing);
-  const runAsync = jest.fn(async (_sql: string, params: unknown[]) => {
-    rows.add(params[0] as string);
-    return { changes: 1, lastInsertRowId: 1 };
+let db: ReturnType<typeof openTestDb>;
+const store = () => useYouTubeSaveStore.getState();
+
+beforeEach(async () => {
+  db = openTestDb();
+  await migrateDbIfNeeded(db);
+  mockNative.saves = [];
+  mockNative.start.mockResolvedValue(undefined);
+  useYouTubeSaveStore.setState({ saves: [] });
+  usePlayerStore.setState({ library: [] });
+});
+
+afterEach(() => db.close());
+
+describe('finished saves', () => {
+  it('become library songs, also when they finished while the app was closed', async () => {
+    mockNative.saves = [finishedSave(), makeSave({ id: 'bbbbbbbbbbb' })];
+    await store().refresh(db);
+
+    const [track] = usePlayerStore.getState().library;
+    expect(track).toMatchObject({
+      id: 'yt-abcdefghijk',
+      title: 'Snowfall',
+      artist: 'Night Band',
+      album: 'YouTube',
+      duration: 214,
+      filePath: 'file:///data/user/0/app/files/tracks/yt-abcdefghijk.m4a',
+      albumArt: 'file:///data/user/0/app/files/art/yt-abcdefghijk.jpg',
+    });
+    // Out of both queues; the one still waiting stays.
+    expect(mockNative.saves.map(s => s.id)).toEqual(['bbbbbbbbbbb']);
+    expect(store().saves.map(s => s.id)).toEqual(['bbbbbbbbbbb']);
   });
-  const deps = {
-    db: {
-      getFirstAsync: jest.fn(async (_sql: string, params: unknown[]) =>
-        rows.has(params[0] as string) ? { id: params[0] } : null
-      ),
-      runAsync,
-    },
-    audioLink: jest.fn(async () => LINK),
-    download: jest.fn(async (_url: string, name: string, options) => {
-      options.onBytes?.(250);
-      options.onBytes?.(1000);
-      return { uri: `file:///docs/tracks/${name}`, size: 1000 };
-    }),
-    saveCover: jest.fn(async (_url: string, name: string) => `file:///docs/art/${name}`),
-    lock: jest.fn(async <T>(job: () => Promise<T>) => job()),
-    ...overrides,
-  } as unknown as SaveDeps;
-  return { deps, runAsync, rows };
-}
 
-describe('youtubeTrackId', () => {
-  it('prefixes the video id, the same id a streamed result plays under', () => {
-    expect(youtubeTrackId('abcdefghijk')).toBe('yt-abcdefghijk');
+  it('keep the favorite and plays of a song that was there before', async () => {
+    mockNative.saves = [finishedSave()];
+    await store().refresh(db);
+    await db.runAsync('UPDATE tracks SET is_favorite = 1, play_count = 7, missing = 1');
+    mockNative.saves = [finishedSave({ cover: null })];
+    await store().refresh(db);
+
+    const library = await loadLibrary(db);
+    expect(library).toHaveLength(1);
+    expect(library[0]).toMatchObject({ isFavorite: true, playCount: 7, albumArt: undefined });
+  });
+
+  it('stay in the native queue when the row cannot be written', async () => {
+    mockNative.saves = [finishedSave()];
+    const broken = {
+      ...db,
+      runAsync: jest.fn().mockRejectedValue(new Error('database is locked')),
+    };
+    await store().refresh(broken as unknown as typeof db);
+    expect(mockNative.saves).toHaveLength(1);
+
+    await store().refresh(db);
+    expect(usePlayerStore.getState().library).toHaveLength(1);
+  });
+
+  it('are read once more when something changed during a read', async () => {
+    const { listSaves } = jest.requireMock('@/modules/youtube-audio');
+    mockNative.saves = [makeSave()];
+    const first = store().refresh(db);
+    mockNative.saves = [makeSave({ state: 'saving', written: 5, total: 10 })];
+    await store().refresh(db);
+    await store().refresh(db);
+    await first;
+    expect(listSaves).toHaveBeenCalledTimes(2);
+    expect(store().saves[0].state).toBe('saving');
   });
 });
 
-describe('saveYouTubeTrack', () => {
-  it('downloads the audio and cover and writes one library row under the lock', async () => {
-    const { deps, runAsync } = fakeDeps();
-    const progress: number[] = [];
-
-    const outcome = await saveYouTubeTrack(deps, RESULT, { onProgress: r => progress.push(r) });
-
-    expect(outcome).toBe('saved');
-    expect(deps.audioLink).toHaveBeenCalledWith('abcdefghijk');
-    expect(deps.download).toHaveBeenCalledWith(
-      LINK.url,
-      'yt-abcdefghijk.m4a',
-      expect.objectContaining({ onBytes: expect.any(Function), expectedSize: 1000 })
-    );
-    expect(deps.saveCover).toHaveBeenCalledWith(RESULT.thumbnail, 'yt-abcdefghijk.jpg', undefined);
-    expect(deps.lock).toHaveBeenCalledTimes(1);
-    expect(runAsync).toHaveBeenCalledTimes(1);
-    expect(runAsync.mock.calls[0][0]).toMatch(/INSERT INTO tracks/);
-    expect(runAsync.mock.calls[0][1]).toEqual([
-      'yt-abcdefghijk',
-      'file:///docs/tracks/yt-abcdefghijk.m4a',
-      'Snowfall',
-      'Night Band',
-      214,
-      'file:///docs/art/yt-abcdefghijk.jpg',
-      1000,
-    ]);
-    expect(progress).toEqual([0, 0.25, 1, 1]);
+describe('saving', () => {
+  it('shows a song as waiting at once and starts it once', async () => {
+    const tapped = store().save(VIDEO);
+    expect(store().saves).toEqual([makeSave()]);
+    await store().save(VIDEO);
+    await tapped;
+    expect(mockNative.start).toHaveBeenCalledTimes(1);
   });
 
-  it('does not download a video that is already saved', async () => {
-    const { deps, runAsync } = fakeDeps({}, ['yt-abcdefghijk']);
+  it('shows why a song could not be put in line, and lets it be tried again', async () => {
+    mockNative.start.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'no_space' }));
+    await store().save(VIDEO);
+    expect(store().saves).toEqual([makeSave({ state: 'failed', error: 'no_space' })]);
 
-    expect(await saveYouTubeTrack(deps, RESULT)).toBe('already_saved');
-    expect(deps.audioLink).not.toHaveBeenCalled();
-    expect(deps.download).not.toHaveBeenCalled();
-    expect(runAsync).not.toHaveBeenCalled();
+    await store().save(VIDEO);
+    expect(store().saves).toEqual([makeSave()]);
   });
 
-  it('saves the same video once when asked twice in a row', async () => {
-    const { deps } = fakeDeps();
-
-    expect(await saveYouTubeTrack(deps, RESULT)).toBe('saved');
-    expect(await saveYouTubeTrack(deps, RESULT)).toBe('already_saved');
-    expect(deps.download).toHaveBeenCalledTimes(1);
+  it('drops a cancelled song at once', async () => {
+    mockNative.saves = [makeSave()];
+    await store().refresh(db);
+    await store().cancel(VIDEO.id);
+    expect(store().saves).toEqual([]);
+    expect(mockNative.saves).toEqual([]);
   });
 
-  it('keeps the song when the cover fails, with no art', async () => {
-    const { deps, runAsync } = fakeDeps({
-      saveCover: jest.fn(async () => {
-        throw new Error('no cover');
-      }),
-    });
-
-    expect(await saveYouTubeTrack(deps, RESULT)).toBe('saved');
-    expect(runAsync.mock.calls[0][1][5]).toBeNull();
-  });
-
-  it('skips the cover when the result has none', async () => {
-    const { deps } = fakeDeps();
-
-    await saveYouTubeTrack(deps, { ...RESULT, thumbnail: '' });
-
-    expect(deps.saveCover).not.toHaveBeenCalled();
-  });
-
-  it('falls back to m4a for an odd extension', async () => {
-    const { deps } = fakeDeps({ audioLink: jest.fn(async () => ({ ...LINK, ext: '../x' })) });
-
-    await saveYouTubeTrack(deps, RESULT);
-
-    expect((deps.download as jest.Mock).mock.calls[0][1]).toBe('yt-abcdefghijk.m4a');
-  });
-
-  it('writes nothing when the download fails', async () => {
-    const { deps, runAsync } = fakeDeps({
-      download: jest.fn(async () => {
-        throw new Error('disk full');
-      }),
-    });
-
-    await expect(saveYouTubeTrack(deps, RESULT)).rejects.toThrow('disk full');
-    expect(runAsync).not.toHaveBeenCalled();
-  });
-
-  it('stops before downloading when cancelled while the link was fetched', async () => {
-    const controller = new AbortController();
-    const { deps, runAsync } = fakeDeps({
-      audioLink: jest.fn(async () => {
-        controller.abort();
-        return LINK;
-      }),
-    });
-
-    await expect(
-      saveYouTubeTrack(deps, RESULT, { signal: controller.signal })
-    ).rejects.toBeInstanceOf(SaveCancelledError);
-    expect(deps.download).not.toHaveBeenCalled();
-    expect(runAsync).not.toHaveBeenCalled();
-  });
-});
-
-describe('isSaved', () => {
-  it('looks the row up by its youtube id, ignoring missing files', async () => {
-    const getFirstAsync = jest.fn(async () => null);
-
-    expect(await isSaved({ getFirstAsync } as never, 'abcdefghijk')).toBe(false);
-    expect(getFirstAsync).toHaveBeenCalledWith(
-      'SELECT id FROM tracks WHERE id = ? AND missing = 0',
-      ['yt-abcdefghijk']
-    );
+  it('clears failed songs and leaves the others', async () => {
+    mockNative.saves = [
+      makeSave({ state: 'failed', error: 'region' }),
+      makeSave({ id: 'bbbbbbbbbbb' }),
+    ];
+    await store().refresh(db);
+    await store().clearFailed();
+    expect(mockNative.saves.map(s => s.id)).toEqual(['bbbbbbbbbbb']);
+    expect(store().saves.map(s => s.id)).toEqual(['bbbbbbbbbbb']);
   });
 });

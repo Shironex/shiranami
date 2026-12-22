@@ -10,18 +10,19 @@ import { ListRow, RowMeta } from '@/components/ui/list-row';
 import { formatDuration } from '@/lib/format';
 import { colors } from '@/lib/theme';
 import type { SearchResult } from '@/lib/types';
-import { savingLine } from '@/lib/youtube-copy';
-import type { SaveJob } from '@/stores/useYouTubeSaveStore';
+import { savingLine, trackErrorLine } from '@/lib/youtube-copy';
+import type { YouTubeSave } from '@/modules/youtube-audio';
 
 interface ResultRowProps {
   result: SearchResult;
   /** The playing track is this video. */
   active: boolean;
   playing: boolean;
-  /** Asking the server for the audio link before playback starts. */
+  /** Getting the audio from YouTube before playback starts. */
   loading: boolean;
   saved: boolean;
-  job: SaveJob | undefined;
+  /** Its place in the save queue, if it is there. */
+  save: YouTubeSave | undefined;
   /** Why the last play of this result failed. */
   playError: string | null;
   onPress: () => void;
@@ -29,17 +30,17 @@ interface ResultRowProps {
   onCancel: () => void;
 }
 
-function metaLine({ result, saved, job, playError }: ResultRowProps): string {
-  if (job?.status === 'saving') return savingLine(job.progress);
-  if (job?.status === 'failed') return job.error;
+function metaLine({ result, saved, save, playError }: ResultRowProps): string {
+  if (save && save.state !== 'failed') return savingLine(save);
   if (playError) return playError;
+  if (save) return trackErrorLine(save.error ?? 'failed');
   return saved ? `${result.uploader} · On this phone` : result.uploader;
 }
 
 /** A search result: thumbnail, title, channel, then save to phone (or its progress). */
 function ResultRowInner(props: ResultRowProps) {
-  const { result, active, playing, loading, saved, job, onPress, onSave, onCancel } = props;
-  const saving = job?.status === 'saving';
+  const { result, active, playing, loading, saved, save, onPress, onSave, onCancel } = props;
+  const saving = save !== undefined && save.state !== 'failed';
   return (
     <ListRow
       art={<ArtTile title={result.title} artUri={result.thumbnail || null} />}
@@ -48,7 +49,7 @@ function ResultRowInner(props: ResultRowProps) {
       active={active}
       onPress={onPress}
       disabled={loading}
-      accessibilityHint={saved ? 'Plays from this phone' : 'Streams through your server'}
+      accessibilityHint={saved ? 'Plays from this phone' : 'Streams from YouTube'}
       end={
         loading ? (
           <ActivityIndicator size="small" color={colors.mutedForeground} />

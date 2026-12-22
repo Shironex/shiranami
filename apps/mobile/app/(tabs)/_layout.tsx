@@ -9,7 +9,7 @@ import { TabScene } from '@/components/nav/TabScene';
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { useAppShortcuts } from '@/hooks/useAppShortcuts';
 import { useInitialData } from '@/hooks/useInitialData';
-import { env } from '@/lib/env';
+import { youtubeSupported } from '@/modules/youtube-audio';
 
 export default function TabsLayout() {
   const dataLoaded = useInitialData();
@@ -28,9 +28,8 @@ export default function TabsLayout() {
           <Tabs.Screen name="(library)" options={{ title: 'Library' }} />
           <Tabs.Screen name="playlists" options={{ title: 'Playlists' }} />
           <Tabs.Screen name="radio" options={{ title: 'Radio' }} />
-          {/* YouTube search is out of scope for v0.1; the screen stays in the
-              tree so turning the flag on brings it back unchanged. */}
-          <Tabs.Protected guard={env.youtubeSearch}>
+          {/* YouTube runs on the phone itself, which takes 64-bit Android. */}
+          <Tabs.Protected guard={youtubeSupported}>
             <Tabs.Screen name="search" options={{ title: 'Search' }} />
           </Tabs.Protected>
         </Tabs>

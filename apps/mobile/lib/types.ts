@@ -1,9 +1,4 @@
-export interface SearchResult {
-  id: string;
-  title: string;
-  uploader: string;
-  duration: number;
-  thumbnail: string;
-  url: string;
-  viewCount?: number;
-}
+import type { YouTubeVideo } from '@/modules/youtube-audio';
+
+/** A YouTube video in the Search tab. */
+export type SearchResult = YouTubeVideo;

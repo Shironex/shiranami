@@ -1,7 +1,7 @@
 import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
 import FolderInput from 'lucide-react-native/icons/folder-input';
 import ImageIcon from 'lucide-react-native/icons/image';
@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { ApkUpdateRow } from '@/components/settings/ApkUpdateRow';
 import { AppUpdateRows } from '@/components/settings/AppUpdateRows';
 import { DesktopSyncRows } from '@/components/settings/DesktopSyncRows';
-import { ServerAddressRow } from '@/components/settings/ServerAddressRow';
 import { SettingsGroup, SettingsRow } from '@/components/settings/SettingsRow';
 import { IconButton } from '@/components/ui/icon-button';
 import { Switch } from '@/components/ui/switch';
@@ -31,8 +30,6 @@ const SAMPLE_TITLES = ['Snowfall', 'Midnight Rain'];
 
 export default function SettingsScreen() {
   const router = useRouter();
-  /** Set by screens that send the user here to add a server. */
-  const { server } = useLocalSearchParams<{ server?: string }>();
   const insets = useSafeAreaInsets();
   const { settings, update } = useSettingsContext();
   const { scrollY, onScroll } = useWindowScroll();
@@ -122,7 +119,6 @@ export default function SettingsScreen() {
         <SettingsGroup title="About">
           <AppUpdateRows />
           {Platform.OS === 'android' && <ApkUpdateRow />}
-          <ServerAddressRow initiallyOpen={server === '1'} />
         </SettingsGroup>
       </Animated.ScrollView>
       <WindowHeader

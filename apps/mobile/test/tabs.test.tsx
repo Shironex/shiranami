@@ -1,21 +1,18 @@
 import { Text } from 'react-native';
 import { fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
-import type { AppEnv } from '@/lib/env';
 
-const mockEnv: { current: AppEnv } = {
-  current: { apiUrl: 'http://localhost:3000', apiKey: '', youtubeSearch: false },
-};
+const mockYouTube = { supported: false };
 
-jest.mock('@/lib/env', () => ({
-  get env() {
-    return mockEnv.current;
+jest.mock('@/modules/youtube-audio', () => ({
+  get youtubeSupported() {
+    return mockYouTube.supported;
   },
 }));
 
 jest.mock('@/context/SettingsContext', () => ({
   useSettingsContext: () => ({
-    settings: { showLabels: true, serverUrl: 'http://localhost:3000' },
+    settings: { showLabels: true },
     loaded: true,
     update: jest.fn(),
   }),
@@ -47,8 +44,8 @@ async function renderTabs() {
 }
 
 describe('tabs', () => {
-  it('hides the YouTube search tab while the flag is off', async () => {
-    mockEnv.current = { ...mockEnv.current, youtubeSearch: false };
+  it('hides the Search tab on a phone that cannot run yt-dlp', async () => {
+    mockYouTube.supported = false;
     await renderTabs();
 
     expect(screen.getByText('Library screen')).toBeTruthy();
@@ -59,7 +56,7 @@ describe('tabs', () => {
   });
 
   it('marks the open tab as selected in the dock and moves it on press', async () => {
-    mockEnv.current = { ...mockEnv.current, youtubeSearch: false };
+    mockYouTube.supported = false;
     await renderTabs();
 
     const library = screen.getByRole('tab', { name: 'Library' });
@@ -78,8 +75,10 @@ describe('tabs', () => {
     });
   });
 
-  it('shows the search tab when the flag is on', async () => {
-    mockEnv.current = { ...mockEnv.current, youtubeSearch: true };
+  it("shows the Search tab on one that can, whatever the build's environment says", async () => {
+    mockYouTube.supported = true;
+    // What the EAS preview environment still sets, from when YouTube needed the server.
+    process.env.EXPO_PUBLIC_FEATURE_YOUTUBE_SEARCH = 'false';
     await renderTabs();
 
     expect(screen.getByRole('tab', { name: 'Search' })).toBeTruthy();
