@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -10,6 +10,7 @@ import Smartphone from 'lucide-react-native/icons/smartphone';
 import { ArtTile } from '@/components/art/ArtTile';
 import { ScanProgress } from '@/components/library/ScanProgress';
 import { Button } from '@/components/ui/button';
+import { ApkUpdateRow } from '@/components/settings/ApkUpdateRow';
 import { AppUpdateRows } from '@/components/settings/AppUpdateRows';
 import { DesktopSyncRows } from '@/components/settings/DesktopSyncRows';
 import { ServerAddressRow } from '@/components/settings/ServerAddressRow';
@@ -120,6 +121,7 @@ export default function SettingsScreen() {
 
         <SettingsGroup title="About">
           <AppUpdateRows />
+          {Platform.OS === 'android' && <ApkUpdateRow />}
           <ServerAddressRow initiallyOpen={server === '1'} />
         </SettingsGroup>
       </Animated.ScrollView>

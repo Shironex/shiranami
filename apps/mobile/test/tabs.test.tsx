@@ -23,6 +23,7 @@ jest.mock('@/context/SettingsContext', () => ({
 
 jest.mock('@/hooks/useInitialData', () => ({ useInitialData: () => {} }));
 jest.mock('@/components/OfflineBanner', () => ({ OfflineBanner: () => null }));
+jest.mock('@/components/ApkUpdateNotice', () => ({ ApkUpdateNotice: () => null }));
 jest.mock('@/components/player/MiniPlayer', () => ({ MiniPlayer: () => null }));
 
 function placeholder(name: string) {

@@ -77,6 +77,10 @@ cd apps/mobile
 pnpm eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value http://192.168.1.20:3000 --visibility plaintext
 ``` `lib/env.ts` validates them at startup.
 
+## New APK notice
+
+On start, at most once a day, and from Settings > About, the app reads the GitHub releases of `Shironex/shiranami` (no key, nothing about the user) and compares the installed version with the highest `Shiranami-<version>-android.apk` asset name, an ABI suffix allowed. Tags carry desktop versions and are ignored. A release needs that asset name, and `version` in `app.json` has to match it. This is separate from over the air updates.
+
 ## Server address and cleartext
 
 A release build has no default server. Plain `http://` has to stay allowed (`usesCleartextTraffic`, see Desktop sync below), so Settings warns when a typed `http://` address is on a public host.

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Tabs } from 'expo-router';
+import { ApkUpdateNotice } from '@/components/ApkUpdateNotice';
 import { QueueToast } from '@/components/library/QueueToast';
 import { RemovalToast } from '@/components/library/RemovalToast';
 import { Dock, DockHeightProvider } from '@/components/nav/Dock';
@@ -33,6 +34,7 @@ export default function TabsLayout() {
             <Tabs.Screen name="search" options={{ title: 'Search' }} />
           </Tabs.Protected>
         </Tabs>
+        <ApkUpdateNotice bottom={dockHeight + 8} />
         <RemovalToast bottom={dockHeight + 8} />
         <QueueToast bottom={dockHeight + 8} />
       </View>
