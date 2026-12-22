@@ -56,6 +56,7 @@ interface NativeYouTubeAudio {
   /** False on phones that are not 64-bit ARM. */
   supported: boolean;
   search(query: string): Promise<string>;
+  openStream(videoId: string): Promise<string>;
   ytDlpVersion(): Promise<string>;
   saves(): Promise<YouTubeSave[]>;
   save(video: Omit<YouTubeVideo, 'thumbnail'>): Promise<void>;
@@ -84,6 +85,14 @@ function module(): NativeYouTubeAudio {
 export async function searchVideos(query: string): Promise<YouTubeVideo[]> {
   const answer = JSON.parse(await module().search(query)) as { results: YouTubeVideo[] };
   return answer.results;
+}
+
+/**
+ * Makes sure a video plays and returns a url for the player. The url is on the
+ * phone itself and works until the app ends, also when YouTube's own link expires.
+ */
+export async function openStream(videoId: string): Promise<string> {
+  return module().openStream(videoId);
 }
 
 /** The version in use. Reading it does not start Python. */

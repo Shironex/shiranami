@@ -17,7 +17,7 @@ class Video : Record {
   @Field val duration: Double = 0.0
 }
 
-/** YouTube on the phone itself, for `index.ts`. The work is in [YtDlp] and [Saves]. */
+/** YouTube on the phone itself, for `index.ts`. The work is in [YtDlp], [Saves] and [StreamServer]. */
 class YouTubeAudioModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -35,6 +35,9 @@ class YouTubeAudioModule : Module() {
 
     AsyncFunction("search") { query: String, promise: Promise ->
       promise.answer { YtDlp.search(context, query).toString() }
+    }
+    AsyncFunction("openStream") { videoId: String, promise: Promise ->
+      promise.answer { streams(context).open(checked(videoId)) }
     }
     AsyncFunction("ytDlpVersion") { promise: Promise ->
       promise.answer { YtDlp.version(context) }
@@ -85,5 +88,19 @@ class YouTubeAudioModule : Module() {
 
   private companion object {
     const val SAVES_CHANGED = "onSavesChanged"
+    private var server: StreamServer? = null
+
+    /** One per process, so a reload of the JavaScript does not break what is playing. */
+    @Synchronized
+    fun streams(context: Context): StreamServer = server ?: run {
+      val app = context.applicationContext
+      val hosts = Hosts()
+      StreamServer { videoId ->
+        AudioSource(
+          resolve = { itag, solve -> YtDlp.resolve(app, videoId, itag, solve) },
+          open = hosts::openAudio
+        )
+      }.also { server = it }
+    }
   }
 }

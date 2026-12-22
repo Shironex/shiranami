@@ -1,0 +1,162 @@
+package expo.modules.youtubeaudio
+
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.OutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.concurrent.Executors
+
+/**
+ * Lets the player stream a video without saving it. The player only takes a
+ * url, and a YouTube link alone is not enough: it needs headers and ranges, is
+ * sometimes refused, and expires during a long mix. So the player gets a
+ * loopback url that stays the same, and the bytes behind it come from an
+ * [AudioSource], which deals with all of that.
+ *
+ * Only this app can use it: it listens on the loopback address, and the path
+ * holds a random secret made for this run.
+ */
+internal class StreamServer(private val newSource: (videoId: String) -> AudioSource) {
+  private class Opened(val source: AudioSource) {
+    /** The start of the file, read before playback is promised. */
+    @Volatile
+    var start: ByteArray? = null
+  }
+
+  private val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
+  private val threads = Executors.newCachedThreadPool { Thread(it, "youtube-stream").apply { isDaemon = true } }
+  private var socket: ServerSocket? = null
+
+  /** The last few videos, so a seek or a replay keeps its link. */
+  private val opened = object : LinkedHashMap<String, Opened>(8, 0.75f, true) {
+    override fun removeEldestEntry(eldest: Map.Entry<String, Opened>) = size > KEPT_SOURCES
+  }
+
+  /** Makes sure the video plays, then answers with the url to play it from. */
+  fun open(videoId: String): String {
+    startOf(opened(videoId))
+    return "http://127.0.0.1:${port()}/$secret/$videoId"
+  }
+
+  private fun opened(videoId: String) = synchronized(opened) {
+    opened.getOrPut(videoId) { Opened(newSource(videoId)) }
+  }
+
+  private fun startOf(video: Opened): ByteArray =
+    video.start ?: video.source.bytes(0, START_BYTES).also { video.start = it }
+
+  @Synchronized
+  private fun port(): Int {
+    socket?.takeUnless { it.isClosed }?.let { return it.localPort }
+    val server = ServerSocket(0, 16, InetAddress.getByName("127.0.0.1"))
+    socket = server
+    threads.execute {
+      try {
+        while (true) server.accept().let { client -> threads.execute { client.use(::serve) } }
+      } catch (_: IOException) {
+        server.close()
+      }
+    }
+    return server.localPort
+  }
+
+  private fun serve(client: Socket) {
+    try {
+      client.soTimeout = REQUEST_TIMEOUT_MS
+      val out = client.getOutputStream()
+      val request = readRequest(client) ?: return out.head("400 Bad Request")
+      val videoId = request.videoId(secret) ?: return out.head("404 Not Found")
+      send(opened(videoId), request, out)
+    } catch (_: IOException) {
+      // The player hung up, as it does on every seek.
+    } catch (_: Exception) {
+      // YouTube gave no more bytes, or something unforeseen, which must not end the app.
+      // Closing early makes the player ask again, and report an error when that keeps failing.
+    }
+  }
+
+  private fun send(video: Opened, request: Request, out: OutputStream) {
+    val start = startOf(video)
+    val source = video.source
+    val total = source.total
+    val from = request.from
+    if (from >= total) return out.head("416 Range Not Satisfiable", "Content-Range: bytes */$total")
+    val end = minOf(request.last?.plus(1) ?: total, total)
+    out.head(
+      if (request.ranged) "206 Partial Content" else "200 OK",
+      "Content-Type: ${TYPES[source.ext] ?: "audio/mpeg"}",
+      "Content-Length: ${end - from}",
+      "Accept-Ranges: bytes",
+      *(if (request.ranged) arrayOf("Content-Range: bytes $from-${end - 1}/$total") else emptyArray())
+    )
+    if (request.headOnly) return
+    var at = from
+    if (at < start.size) {
+      val count = minOf(start.size.toLong(), end) - at
+      out.write(start, at.toInt(), count.toInt())
+      at += count
+    }
+    // Whole pieces, held in memory: the player stops reading for a minute at a
+    // time once it has buffered enough, and YouTube drops a connection left waiting.
+    while (at < end) {
+      val piece = source.bytes(at, minOf(PIECE_BYTES, end - at))
+      out.write(piece)
+      at += piece.size
+    }
+    out.flush()
+  }
+
+  private fun AudioSource.bytes(from: Long, limit: Long): ByteArray {
+    val piece = ByteArrayOutputStream(limit.toInt())
+    read(from, limit, Stop()) { bytes, count -> piece.write(bytes, 0, count) }
+    return piece.toByteArray()
+  }
+
+  private fun OutputStream.head(status: String, vararg headers: String) {
+    val lines = listOf("HTTP/1.1 $status", *headers, "Connection: close", "", "")
+    write(lines.joinToString("\r\n").toByteArray(Charsets.ISO_8859_1))
+  }
+
+  private class Request(val path: String, val headOnly: Boolean, val from: Long, val last: Long?, val ranged: Boolean) {
+    fun videoId(secret: String): String? {
+      val parts = path.split('/')
+      if (parts.size != 3 || !MessageDigest.isEqual(parts[1].toByteArray(), secret.toByteArray())) return null
+      return parts[2].takeIf(::isVideoId)
+    }
+  }
+
+  private fun readRequest(client: Socket): Request? {
+    val input = client.getInputStream().buffered()
+    val head = StringBuilder()
+    while (!head.endsWith("\r\n\r\n")) {
+      val next = input.read()
+      if (next < 0 || head.length > MAX_HEAD_CHARS) return null
+      head.append(next.toChar())
+    }
+    val lines = head.lines()
+    val (method, path) = lines[0].split(' ').takeIf { it.size == 3 } ?: return null
+    if (method != "GET" && method != "HEAD") return null
+    val range = lines.firstOrNull { it.startsWith("range:", ignoreCase = true) }
+      ?.let { RANGE.matchEntire(it.substringAfter(':').trim()) }
+    val from = range?.groupValues?.get(1)?.toLongOrNull() ?: 0
+    val last = range?.groupValues?.get(2)?.toLongOrNull()
+    if (last != null && last < from) return null
+    return Request(path, method == "HEAD", from, last, range != null)
+  }
+
+  private companion object {
+    const val KEPT_SOURCES = 4
+    /** About 15 seconds of audio: enough to start, quick to get. */
+    const val START_BYTES = 256L * 1024
+    /** About a minute of audio. */
+    const val PIECE_BYTES = 1024L * 1024
+    const val REQUEST_TIMEOUT_MS = 10_000
+    const val MAX_HEAD_CHARS = 8 * 1024
+    val RANGE = Regex("""bytes=(\d+)-(\d*)""")
+    val TYPES = mapOf("m4a" to "audio/mp4", "webm" to "audio/webm", "mp4" to "video/mp4")
+  }
+}
