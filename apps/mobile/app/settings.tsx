@@ -3,9 +3,11 @@ import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import FolderInput from 'lucide-react-native/icons/folder-input';
 import ImageIcon from 'lucide-react-native/icons/image';
 import Palette from 'lucide-react-native/icons/palette';
+import Scale from 'lucide-react-native/icons/scale';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import { ArtTile } from '@/components/art/ArtTile';
 import { ScanProgress } from '@/components/library/ScanProgress';
@@ -122,6 +124,16 @@ export default function SettingsScreen() {
           <AppUpdateRows />
           {Platform.OS === 'android' && <ApkUpdateRow />}
           {youtubeSupported && <YouTubeRow />}
+          {Platform.OS === 'android' && (
+            <SettingsRow
+              label="Licenses"
+              hint="Open source software in this app"
+              icon={Scale}
+              onPress={() => router.push('/licenses')}
+            >
+              <ChevronRight size={20} color={colors.mutedForeground} />
+            </SettingsRow>
+          )}
         </SettingsGroup>
       </Animated.ScrollView>
       <WindowHeader
