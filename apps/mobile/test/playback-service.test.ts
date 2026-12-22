@@ -163,6 +163,20 @@ describe('playback service', () => {
     expect(store().error).toBe('Source error');
   });
 
+  it('loads a track that broke off again on play, from the same spot', () => {
+    store().playFromList([track('a')], 0);
+    emit({ currentTime: 90 });
+    emit({ currentTime: 90, error: 'Source error', playing: false });
+    expect(store()).toMatchObject({ isPlaying: false, isCued: true, currentTime: 90 });
+
+    mockPlayer.replace.mockClear();
+    store().play();
+    emit({ currentTime: 0, duration: 200 });
+    expect(mockPlayer.replace).toHaveBeenCalledTimes(1);
+    expect(mockPlayer.seekTo).toHaveBeenLastCalledWith(90);
+    expect(store().error).toBeNull();
+  });
+
   it('shows the track on the lock screen without seek buttons, leaving room for next and previous', () => {
     store().playFromList([track('a', { albumArt: 'https://art/a.jpg' })], 0);
     expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(

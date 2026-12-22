@@ -54,7 +54,7 @@ let notificationsRequested = false;
 let lockScreenLive: boolean | null = null;
 
 /** Android 13+ hides the media notification until the user allows notifications. */
-function requestNotificationsOnce(): void {
+export function requestNotificationsOnce(): void {
   if (notificationsRequested || Platform.OS !== 'android') return;
   notificationsRequested = true;
   requestNotificationPermissionsAsync().catch(() => undefined);

@@ -85,8 +85,8 @@ interface PlayerState {
    */
   seekCount: number;
   /**
-   * The current track was restored from the last run and the engine has
-   * nothing loaded for it yet. The first play loads it.
+   * The engine has nothing loaded for the current track: it was restored from
+   * the last run, or broke off with an error. The next play loads it.
    */
   isCued: boolean;
   /** Where to seek once the loaded track reports its duration. */
@@ -643,7 +643,17 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         duration: length,
       });
     },
-    _setError: error => set({ error, isLoading: false }),
+    _setError: error => {
+      const { currentTrack } = get();
+      // The engine drops a track it could not go on with (a stream that lost the
+      // network for long). Cueing it lets play load it again from the same spot.
+      const dropped = error !== null && currentTrack !== null && !currentTrack.isLive;
+      set({
+        error,
+        isLoading: false,
+        ...(dropped && { isPlaying: false, isCued: true, resumeAt: null }),
+      });
+    },
 
     _onTrackEnd: () => {
       const { repeatMode, currentTrack, stopAfterCurrent } = get();
