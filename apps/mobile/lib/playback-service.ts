@@ -83,12 +83,13 @@ function showOnLockScreen(audio: AudioPlayer, track: Track): void {
     audio.updateLockScreenMetadata(lockScreenMetadata(track));
     return;
   }
-  lockScreenLive = isLive;
   audio.setActiveForLockScreen(true, lockScreenMetadata(track), {
     isLiveStream: isLive,
     showSeekForward: false,
     showSeekBackward: false,
   });
+  // After the call: if it throws, the next track tries again.
+  lockScreenLive = isLive;
 }
 
 /** Event our expo-audio patch emits for next and previous from outside the app. */

@@ -202,6 +202,15 @@ describe('playback service', () => {
     );
   });
 
+  it('tries the media session again on the next track when activating it threw', () => {
+    mockPlayer.setActiveForLockScreen.mockImplementationOnce(() => {
+      throw new Error('service not allowed');
+    });
+    expect(() => store().playFromList([track('a'), track('b')], 0)).toThrow();
+    store().playIndex(1);
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(2);
+  });
+
   it('marks radio as live on the lock screen and hides seeking', () => {
     store().playFromList([track('radio', { isLive: true, duration: 0 })], 0);
     expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(true, expect.anything(), {
