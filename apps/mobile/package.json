@@ -14,6 +14,7 @@
     "typecheck": "tsc --noEmit",
     "check:expo": "expo-doctor",
     "test": "jest",
+    "test:python": "python3 -B -m unittest discover -s modules/youtube-audio/android/src/test/python",
     "tokens": "node scripts/gen-colors.js"
   },
   "dependencies": {
