@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import Search from 'lucide-react-native/icons/search';
 import { useDockInset } from '@/components/nav/Dock';
+import { NoServer } from '@/components/search/NoServer';
 import { ResultRow } from '@/components/search/ResultRow';
 import { SearchNotice } from '@/components/search/SearchNotice';
 import { Avatar } from '@/components/ui/avatar';
@@ -10,9 +11,11 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { SearchField } from '@/components/ui/search-field';
 import { Text } from '@/components/ui/text';
 import { WindowHeader, useWindowInset, useWindowScroll } from '@/components/window/WindowHeader';
+import { useSettingsContext } from '@/context/SettingsContext';
 import { useYouTubeSave } from '@/hooks/useYouTubeSave';
 import { useYouTubeSearch } from '@/hooks/useYouTubeSearch';
 import { useYouTubeStream } from '@/hooks/useYouTubeStream';
+import { serverAddress } from '@/lib/server-address';
 import { colors } from '@/lib/theme';
 import type { SearchResult } from '@/lib/types';
 import { youtubeTrackId } from '@/lib/youtube-save';
@@ -22,7 +25,14 @@ type Item =
   | { type: 'suggestion'; key: string; text: string }
   | { type: 'result'; key: string; result: SearchResult };
 
+/** Without a server there is nothing to search, so no field and no request. */
 export default function SearchScreen() {
+  const { settings, loaded } = useSettingsContext();
+  if (loaded && !serverAddress(settings.serverUrl)) return <NoServer />;
+  return <YouTubeSearch />;
+}
+
+function YouTubeSearch() {
   const bottomInset = useDockInset();
   const topInset = useWindowInset();
   const { scrollY, onScroll } = useWindowScroll();

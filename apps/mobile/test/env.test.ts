@@ -1,13 +1,17 @@
 import { normalizeHttpUrl, readEnv } from '@/lib/env';
 
 describe('readEnv', () => {
-  it('falls back to defaults when nothing is set, with YouTube search on', () => {
-    expect(readEnv({})).toEqual({
-      apiUrl: 'http://localhost:3000',
+  it('has no server in a release build when nothing is set, with YouTube search on', () => {
+    expect(readEnv({}, false)).toEqual({
+      apiUrl: '',
       apiKey: '',
       youtubeSearch: true,
     });
     expect(readEnv({ EXPO_PUBLIC_FEATURE_YOUTUBE_SEARCH: ' ' }).youtubeSearch).toBe(true);
+  });
+
+  it('keeps a local default in a development build', () => {
+    expect(readEnv({}, true).apiUrl).toBe('http://localhost:3000');
   });
 
   it('trims the server URL and drops trailing slashes', () => {
