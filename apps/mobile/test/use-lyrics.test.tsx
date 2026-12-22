@@ -1,5 +1,10 @@
 import { act, renderHook } from '@testing-library/react-native';
 import { useLyrics } from '@/hooks/useLyrics';
+import { migrateDbIfNeeded } from '@/lib/db';
+import { openTestDb } from './support/sqlite';
+
+let mockDb: ReturnType<typeof openTestDb>;
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
 interface Pending {
   resolve: (body: unknown) => void;
@@ -7,7 +12,9 @@ interface Pending {
 
 const pending: Pending[] = [];
 
-beforeEach(() => {
+beforeEach(async () => {
+  mockDb = openTestDb();
+  await migrateDbIfNeeded(mockDb);
   pending.length = 0;
   globalThis.fetch = jest.fn(
     () =>

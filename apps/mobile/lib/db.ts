@@ -131,6 +131,15 @@ export const MIGRATIONS: Record<number, Migration> = {
       value TEXT NOT NULL
     )`,
   ],
+  // Lyrics fetched from lrclib, keyed like the in-memory cache (lib/lyrics.ts).
+  // Both columns NULL means lrclib has none.
+  5: [
+    `CREATE TABLE IF NOT EXISTS lyrics_cache (
+      key TEXT PRIMARY KEY,
+      synced TEXT,
+      plain TEXT
+    )`,
+  ],
 };
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {

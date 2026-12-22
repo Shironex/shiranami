@@ -7,10 +7,12 @@ import ListEnd from 'lucide-react-native/icons/list-end';
 import ListMinus from 'lucide-react-native/icons/list-minus';
 import ListPlus from 'lucide-react-native/icons/list-plus';
 import ListStart from 'lucide-react-native/icons/list-start';
+import RefreshCw from 'lucide-react-native/icons/refresh-cw';
 import Trash from 'lucide-react-native/icons/trash';
 import { ArtTile } from '@/components/art/ArtTile';
 import type { IconComponent } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
+import { useRefetchLyrics } from '@/hooks/useRefetchLyrics';
 import { useRemoveTrack } from '@/hooks/useRemoveTrack';
 import { useToggleFavorite } from '@/hooks/useToggleFavorite';
 import { colors } from '@/lib/theme';
@@ -53,6 +55,7 @@ export default function TrackActionsSheet() {
   );
   const toggleFavorite = useToggleFavorite();
   const removeTrack = useRemoveTrack();
+  const lyrics = useRefetchLyrics(() => router.back());
 
   if (!track) return <View className="h-24 bg-sheet" />;
 
@@ -105,6 +108,7 @@ export default function TrackActionsSheet() {
           onPress={done(() => usePlaylistStore.getState().removeTrack(db, playlist, track.id))}
         />
       )}
+      <Action icon={RefreshCw} label={lyrics.label} onPress={() => lyrics.refetch(track)} />
       <Action
         icon={Heart}
         label={track.isFavorite ? 'Remove from favorites' : 'Add to favorites'}
