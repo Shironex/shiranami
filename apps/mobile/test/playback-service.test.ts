@@ -21,6 +21,7 @@ const mockPlayer = {
   seekTo: jest.fn(() => Promise.resolve()),
   remove: jest.fn(),
   setActiveForLockScreen: jest.fn(),
+  updateLockScreenMetadata: jest.fn(),
   addListener: jest.fn((event: string, listener: StatusListener | SkipListener): Subscription => {
     if (event === 'lockScreenSkip') {
       mockPlayer.skipListener = listener as SkipListener;
@@ -168,6 +169,36 @@ describe('playback service', () => {
       true,
       { title: 'a', artist: 'Artist', albumTitle: 'Album', artworkUrl: 'https://art/a.jpg' },
       { isLiveStream: false, showSeekForward: false, showSeekBackward: false }
+    );
+  });
+
+  it('keeps one media session across tracks, so Android keeps the service in the foreground', () => {
+    store().playFromList([track('a'), track('b'), track('c')], 0);
+    emit({ didJustFinish: true, playing: false });
+    skip('next');
+
+    expect(store().currentTrack?.id).toBe('c');
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(1);
+    expect(mockPlayer.updateLockScreenMetadata).toHaveBeenLastCalledWith(
+      expect.objectContaining({ title: 'c' })
+    );
+  });
+
+  it('rebuilds the media session when switching between library tracks and radio', () => {
+    store().playFromList([track('a')], 0);
+    store().playFromList([track('radio', { isLive: true, duration: 0 })], 0);
+    store().playFromList([track('a')], 0);
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenCalledTimes(3);
+  });
+
+  it('activates the lock screen again after the queue was cleared', () => {
+    store().playFromList([track('a')], 0);
+    store().clearQueue();
+    store().playFromList([track('b')], 0);
+    expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(
+      true,
+      expect.objectContaining({ title: 'b' }),
+      expect.anything()
     );
   });
 

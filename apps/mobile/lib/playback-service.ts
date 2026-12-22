@@ -50,6 +50,9 @@ export function lockScreenMetadata(track: Track): AudioMetadata {
 
 let notificationsRequested = false;
 
+/** Which controls the active media session was built with; null when there is no session. */
+let lockScreenLive: boolean | null = null;
+
 /** Android 13+ hides the media notification until the user allows notifications. */
 function requestNotificationsOnce(): void {
   if (notificationsRequested || Platform.OS !== 'android') return;
@@ -63,14 +66,26 @@ function requestNotificationsOnce(): void {
  * roughly three minute background limit. Play and pause there act on the
  * player directly and flow back to the store through the status listener.
  *
+ * Later tracks only update the text and artwork. Activating again rebuilds the
+ * media session, and recent Android versions take the foreground state from a
+ * service whose session goes. In the background it cannot be started again, so
+ * playback runs unprotected until the system kills the app some minutes later.
+ * Only a switch between radio and library tracks needs new controls.
+ *
  * Next and previous come from our expo-audio patch for every non-live track.
  * The seek buttons stay off: Android gives their slots priority over next and
  * previous, and the lock screen scrubber still seeks. Live radio has neither.
  */
 function showOnLockScreen(audio: AudioPlayer, track: Track): void {
   requestNotificationsOnce();
+  const isLive = track.isLive ?? false;
+  if (lockScreenLive === isLive) {
+    audio.updateLockScreenMetadata(lockScreenMetadata(track));
+    return;
+  }
+  lockScreenLive = isLive;
   audio.setActiveForLockScreen(true, lockScreenMetadata(track), {
-    isLiveStream: track.isLive ?? false,
+    isLiveStream: isLive,
     showSeekForward: false,
     showSeekBackward: false,
   });
@@ -146,6 +161,7 @@ export function startPlaybackService(): () => void {
     stop: () => {
       audio.pause();
       audio.setActiveForLockScreen(false);
+      lockScreenLive = null;
       audio.replace(null);
     },
   });
@@ -168,4 +184,5 @@ export function stopPlaybackService(): void {
   teardown?.();
   teardown = null;
   player = null;
+  lockScreenLive = null;
 }
