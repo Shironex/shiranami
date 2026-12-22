@@ -14,6 +14,7 @@ import { ApkUpdateRow } from '@/components/settings/ApkUpdateRow';
 import { AppUpdateRows } from '@/components/settings/AppUpdateRows';
 import { DesktopSyncRows } from '@/components/settings/DesktopSyncRows';
 import { SettingsGroup, SettingsRow } from '@/components/settings/SettingsRow';
+import { YouTubeRow } from '@/components/settings/YouTubeRow';
 import { IconButton } from '@/components/ui/icon-button';
 import { Switch } from '@/components/ui/switch';
 import { WindowHeader, useWindowInset, useWindowScroll } from '@/components/window/WindowHeader';
@@ -24,6 +25,7 @@ import type { PlaceholderArt } from '@/hooks/useSettings';
 import { describeScan } from '@/lib/library-scan';
 import { permissionNote } from '@/lib/media-permission';
 import { colors } from '@/lib/theme';
+import { youtubeSupported } from '@/modules/youtube-audio';
 
 const ART_LABELS: Record<PlaceholderArt, string> = { kanji: 'Kanji', photo: 'Photo' };
 const SAMPLE_TITLES = ['Snowfall', 'Midnight Rain'];
@@ -119,6 +121,7 @@ export default function SettingsScreen() {
         <SettingsGroup title="About">
           <AppUpdateRows />
           {Platform.OS === 'android' && <ApkUpdateRow />}
+          {youtubeSupported && <YouTubeRow />}
         </SettingsGroup>
       </Animated.ScrollView>
       <WindowHeader

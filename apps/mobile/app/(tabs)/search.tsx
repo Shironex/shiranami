@@ -14,6 +14,7 @@ import { WindowHeader, useWindowInset, useWindowScroll } from '@/components/wind
 import { useYouTubeSave } from '@/hooks/useYouTubeSave';
 import { useYouTubeSearch } from '@/hooks/useYouTubeSearch';
 import { useYouTubeStream } from '@/hooks/useYouTubeStream';
+import { useYtDlpCheck } from '@/hooks/useYtDlp';
 import { colors } from '@/lib/theme';
 import type { SearchResult } from '@/lib/types';
 import { coverUrl, youtubeTrackId } from '@/lib/youtube-save';
@@ -25,6 +26,7 @@ type Item =
 
 /** YouTube, straight from this phone. */
 export default function SearchScreen() {
+  useYtDlpCheck();
   const bottomInset = useDockInset();
   const topInset = useWindowInset();
   const { scrollY, onScroll } = useWindowScroll();

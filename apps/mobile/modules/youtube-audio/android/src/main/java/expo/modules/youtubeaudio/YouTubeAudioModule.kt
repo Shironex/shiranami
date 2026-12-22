@@ -42,6 +42,9 @@ class YouTubeAudioModule : Module() {
     AsyncFunction("ytDlpVersion") { promise: Promise ->
       promise.answer { YtDlp.version(context) }
     }
+    AsyncFunction("updateYtDlp") { promise: Promise ->
+      promise.answer { YtDlp.update(context) }
+    }
 
     AsyncFunction("saves") { promise: Promise ->
       promise.answer { Saves.all(context).map(Save::toMap) }

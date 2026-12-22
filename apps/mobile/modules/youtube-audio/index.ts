@@ -58,6 +58,7 @@ interface NativeYouTubeAudio {
   search(query: string): Promise<string>;
   openStream(videoId: string): Promise<string>;
   ytDlpVersion(): Promise<string>;
+  updateYtDlp(): Promise<string>;
   saves(): Promise<YouTubeSave[]>;
   save(video: Omit<YouTubeVideo, 'thumbnail'>): Promise<void>;
   cancelSave(videoId: string): Promise<void>;
@@ -98,6 +99,11 @@ export async function openStream(videoId: string): Promise<string> {
 /** The version in use. Reading it does not start Python. */
 export async function ytDlpVersion(): Promise<string> {
   return module().ytDlpVersion();
+}
+
+/** Installs a newer yt-dlp if there is one. Returns the version in use after that. */
+export async function updateYtDlp(): Promise<string> {
+  return module().updateYtDlp();
 }
 
 /** Everything in the save queue, oldest first. It is kept natively and outlives the app's process. */
