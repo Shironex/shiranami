@@ -92,6 +92,16 @@ describe('stored lyrics', () => {
     expect(await rows()).toEqual([]);
   });
 
+  it('shows a search guess made while lrclib was busy, but does not store it', async () => {
+    lrclib({ status: 429 }, { body: [{ plainLyrics: 'maybe another version' }] });
+
+    await load('Busy');
+    const { result } = await renderHook(() => useLyrics('Busy', 'Artist'));
+
+    expect(result.current.lyrics.plain).toBe('maybe another version');
+    expect(await rows()).toEqual([]);
+  });
+
   it('ends loading after a failure', async () => {
     lrclib('offline');
     const { result } = await renderHook(() => useLyrics('Unreachable', 'Artist'));

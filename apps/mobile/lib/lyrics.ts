@@ -57,17 +57,18 @@ function toResult(record: LrclibRecord | undefined): LyricsResult {
   };
 }
 
+interface Answer {
+  lyrics: LyricsResult;
+  /** False when the exact lookup was refused, so this is only a search guess. */
+  exactAsked: boolean;
+}
+
 /**
  * Asks lrclib. An empty result means lrclib answered that it has nothing;
  * anything that is not such an answer (offline, rate limit, server error)
  * throws, so it is never remembered as "no lyrics".
  */
-async function fetchFromLrclib({
-  title,
-  artist,
-  album,
-  duration,
-}: LyricsSong): Promise<LyricsResult> {
+async function fetchFromLrclib({ title, artist, album, duration }: LyricsSong): Promise<Answer> {
   const params = new URLSearchParams({
     track_name: title,
     artist_name: artist,
@@ -76,7 +77,8 @@ async function fetchFromLrclib({
   if (duration && duration > 0) params.set('duration', String(Math.round(duration)));
 
   const res = await fetch(`${LRCLIB_BASE}/get?${params}`);
-  if (res.ok) return toResult((await res.json()) as LrclibRecord);
+  if (res.ok) return { lyrics: toResult((await res.json()) as LrclibRecord), exactAsked: true };
+  const exactAsked = res.status !== 429 && res.status < 500;
 
   // Try search fallback
   const searchRes = await fetch(
@@ -86,10 +88,10 @@ async function fetchFromLrclib({
   const results = (await searchRes.json()) as LrclibRecord[];
   if (!Array.isArray(results)) throw new Error('lrclib search sent no list');
   // The exact lookup may have the song when it was only too busy to say.
-  if (results.length === 0 && (res.status === 429 || res.status >= 500)) {
+  if (results.length === 0 && !exactAsked) {
     throw new Error(`lrclib lookup failed: ${res.status}`);
   }
-  return toResult(results[0]);
+  return { lyrics: toResult(results[0]), exactAsked };
 }
 
 async function loadStored(db: SQLiteDatabase, key: string): Promise<LyricsResult | null> {
@@ -136,10 +138,13 @@ export async function loadLyrics(db: SQLiteDatabase, key: string, song: LyricsSo
   const epoch = refetches.get(key);
   // A database that cannot be read still leaves the network.
   const stored = await loadStored(db, key).catch(() => null);
-  const lyrics = stored ?? (await fetchFromLrclib(song));
+  const { lyrics, exactAsked } = stored
+    ? { lyrics: stored, exactAsked: false }
+    : await fetchFromLrclib(song);
   if (refetches.get(key) !== epoch) return;
   remember(key, lyrics);
-  if (!stored) await store(db, key, lyrics).catch(() => undefined);
+  // A guess lasts for this run only; the next one asks for the exact song again.
+  if (exactAsked) await store(db, key, lyrics).catch(() => undefined);
 }
 
 export type RefetchOutcome = 'found' | 'none' | 'failed';
@@ -150,7 +155,9 @@ export async function refetchLyrics(db: SQLiteDatabase, song: LyricsSong): Promi
   if (!key) return 'none';
   let lyrics: LyricsResult;
   try {
-    lyrics = await fetchFromLrclib(song);
+    const answer = await fetchFromLrclib(song);
+    if (!answer.exactAsked) return 'failed';
+    lyrics = answer.lyrics;
   } catch {
     return 'failed';
   }
