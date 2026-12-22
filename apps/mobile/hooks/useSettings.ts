@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
 import { env } from '@/lib/env';
 import type { CardMode } from '@/lib/player-stage';
+import { isDroppedDefault } from '@/lib/server-address';
 
 export type PlaceholderArt = 'kanji' | 'photo';
 
@@ -36,7 +37,8 @@ export function useSettings() {
       const raw = Object.fromEntries(rows.map(r => [r.key, r.value]));
       setSettings({
         showLabels: raw.showLabels !== 'false',
-        serverUrl: raw.serverUrl || DEFAULTS.serverUrl,
+        serverUrl:
+          raw.serverUrl && !isDroppedDefault(raw.serverUrl) ? raw.serverUrl : DEFAULTS.serverUrl,
         placeholderArt: raw.placeholderArt === 'photo' ? 'photo' : 'kanji',
         playerCard:
           raw.playerCard === 'open' || raw.playerCard === 'folded' ? raw.playerCard : 'auto',

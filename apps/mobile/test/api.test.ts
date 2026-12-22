@@ -46,12 +46,15 @@ describe('applyServerUrl', () => {
     expect(lastRequestUrl()).toBe('https://music.example.com/api/youtube/suggest?q=a');
   });
 
-  it('keeps the last valid URL when the new one has no http(s) scheme', async () => {
+  it('leaves no server for an empty or malformed value, and sends nothing', async () => {
     applyServerUrl('http://192.168.1.5:3000');
-    expect(applyServerUrl('10.0.2.2:3000')).toBe(false);
-    expect(applyServerUrl('')).toBe(false);
-    await suggestYouTube('a');
-    expect(lastRequestUrl()).toBe('http://192.168.1.5:3000/api/youtube/suggest?q=a');
+    fetchMock.mockClear();
+    for (const value of ['', '10.0.2.2:3000']) {
+      expect(applyServerUrl(value)).toBe(false);
+      await expect(searchYouTube('a')).rejects.toMatchObject({ kind: 'no_server' });
+      await expect(getAudioLink('abcdefghijk')).rejects.toMatchObject({ kind: 'no_server' });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
 

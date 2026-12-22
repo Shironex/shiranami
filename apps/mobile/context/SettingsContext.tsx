@@ -14,9 +14,8 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   const value = useSettings();
   const { loaded, settings } = value;
 
-  // The API client starts on the build-time default; the saved server URL
-  // replaces it once settings load and again whenever the user edits it. A
-  // half-typed or malformed URL is skipped, so the last valid one stays.
+  // The API client starts on the build's address, if it has one; the saved
+  // server URL replaces it once settings load and again on every edit.
   useEffect(() => {
     if (loaded) applyServerUrl(settings.serverUrl);
   }, [loaded, settings.serverUrl]);

@@ -1,4 +1,3 @@
-import Constants from 'expo-constants';
 import Download from 'lucide-react-native/icons/download';
 import Info from 'lucide-react-native/icons/info';
 import { SettingsRow } from '@/components/settings/SettingsRow';
@@ -9,6 +8,7 @@ import {
   useAppUpdate,
   type AppUpdateStatus,
 } from '@/hooks/useAppUpdate';
+import { installedVersion } from '@/lib/apk-release';
 
 const HINT: Record<Exclude<AppUpdateStatus, 'idle' | 'ready'>, string> = {
   checking: 'Checking',
@@ -18,7 +18,7 @@ const HINT: Record<Exclude<AppUpdateStatus, 'idle' | 'ready'>, string> = {
 };
 
 function version(): string {
-  return `Version ${Constants.expoConfig?.version ?? '0.1.0'}`;
+  return `Version ${installedVersion() ?? 'unknown'}`;
 }
 
 /** The version row with a manual check; once an update is downloaded it offers Restart. */
