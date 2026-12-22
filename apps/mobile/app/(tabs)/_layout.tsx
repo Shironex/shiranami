@@ -11,8 +11,8 @@ import { useInitialData } from '@/hooks/useInitialData';
 import { env } from '@/lib/env';
 
 export default function TabsLayout() {
-  const libraryLoaded = useInitialData();
-  useAppShortcuts(libraryLoaded);
+  const dataLoaded = useInitialData();
+  useAppShortcuts(dataLoaded);
   const [dockHeight, setDockHeight] = useState(0);
   return (
     <DockHeightProvider value={dockHeight}>

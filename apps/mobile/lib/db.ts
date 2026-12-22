@@ -123,6 +123,14 @@ export const MIGRATIONS: Record<number, Migration> = {
     `ALTER TABLE tracks ADD COLUMN desktop_version TEXT`,
     `CREATE INDEX IF NOT EXISTS idx_tracks_desktop_id ON tracks(desktop_id) WHERE desktop_id IS NOT NULL`,
   ],
+  // The play queue kept across restarts (lib/queue-state.ts). Its own table:
+  // the id lists can be large and `settings` is read whole.
+  4: [
+    `CREATE TABLE IF NOT EXISTS queue_state (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    )`,
+  ],
 };
 
 export async function migrateDbIfNeeded(db: SQLiteDatabase): Promise<void> {
