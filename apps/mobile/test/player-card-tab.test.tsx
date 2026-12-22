@@ -2,6 +2,11 @@ import { act, renderHook } from '@testing-library/react-native';
 import { useLyrics } from '@/hooks/useLyrics';
 import { usePlayerFold } from '@/hooks/usePlayerFold';
 import { usePlayerViewStore } from '@/stores/usePlayerViewStore';
+import { migrateDbIfNeeded } from '@/lib/db';
+import { openTestDb } from './support/sqlite';
+
+let mockDb: ReturnType<typeof openTestDb>;
+jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
 let mockMode: 'auto' | 'open' | 'folded' = 'open';
 jest.mock('@/context/SettingsContext', () => ({
@@ -33,7 +38,9 @@ function usePlayerCard({ id, title }: Song) {
   return usePlayerFold(id, false, hasLyrics, loading);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
+  mockDb = openTestDb();
+  await migrateDbIfNeeded(mockDb);
   mockMode = 'open';
   pending.clear();
   usePlayerViewStore.setState({ tab: 'lyrics', picked: false });

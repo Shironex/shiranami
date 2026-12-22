@@ -15,7 +15,8 @@ export function useRecordPlays(): void {
       const previous = last;
       last = state;
       const track = previous.currentTrack;
-      if (!track || track.isLive || state.currentTrack?.id === track.id) return;
+      // A cued track was restored and never played in this run.
+      if (!track || track.isLive || previous.isCued || state.currentTrack?.id === track.id) return;
       if (countsAsPlay(previous.currentTime, previous.duration)) {
         recordPlay(db, track.id, previous.currentTime, previous.duration).catch(() => undefined);
       }
