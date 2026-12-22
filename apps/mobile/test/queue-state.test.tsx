@@ -174,6 +174,35 @@ describe('restoring the queue', () => {
     expect(transport.seekTo).toHaveBeenLastCalledWith(90);
   });
 
+  it('keeps the saved position shown and stored while the resume seek is on its way', async () => {
+    const report = { isPlaying: true, isBuffering: false, duration: 200 };
+    await saveQueue(mockDb, saved(), saved());
+    await launch();
+    await act(async () => store().seek(90));
+    await act(async () => store().play());
+    transport.seekTo.mockClear();
+
+    await act(async () => store()._syncPlayback({ ...report, currentTime: 0 }));
+    await act(async () => store()._syncPlayback({ ...report, currentTime: 0 }));
+    expect(store().currentTime).toBe(90);
+    expect(transport.seekTo).toHaveBeenCalledTimes(1);
+
+    await act(async () => store()._syncPlayback({ ...report, currentTime: 90.5 }));
+    expect(store().currentTime).toBe(90.5);
+  });
+
+  it('follows the engine when a resumed track never reports a duration', async () => {
+    await saveQueue(mockDb, saved(), saved());
+    await launch();
+    await act(async () => store().seek(90));
+    await act(async () => store().play());
+
+    await act(async () =>
+      store()._syncPlayback({ isPlaying: true, isBuffering: false, currentTime: 5, duration: 0 })
+    );
+    expect(store().currentTime).toBe(5);
+  });
+
   it('skips tracks removed from the library and moves to the next one', async () => {
     await saveQueue(mockDb, saved(), saved());
     useLastPlayedStore.setState({ track: { id: 'b', position: 42 }, station: null });

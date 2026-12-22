@@ -53,6 +53,9 @@ export interface PlaybackSnapshot {
 /** Going back within this many seconds of a track's start goes to the previous track. */
 export const RESTART_THRESHOLD_SECONDS = 3;
 
+/** A resumed track that reports less than this has not reached its saved spot yet. */
+const RESUME_START_SECONDS = 1;
+
 interface PlayerState {
   library: Track[];
   currentTrack: Track | null;
@@ -220,6 +223,9 @@ function unshuffledOrder(original: Track[], queue: Track[]): number[] {
 }
 
 export const usePlayerStore = create<PlayerStore>((set, get) => {
+  /** Whether the seek to `resumeAt` was already asked for. */
+  let resumeSeekSent = false;
+
   const loadAndPlay = (track: Track) => {
     transport?.load(track);
     transport?.setVolume(outputLevel(get()));
@@ -326,6 +332,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       const { currentTrack, isCued, currentTime } = get();
       if (!currentTrack) return;
       if (isCued && transport) {
+        resumeSeekSent = false;
         set({
           isPlaying: true,
           isLoading: true,
@@ -610,20 +617,24 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       const live = currentTrack?.isLive ?? false;
       const length = live || !isFinite(duration) ? 0 : duration;
       if (resumeAt !== null) {
-        // Hold the saved position until the track can be seeked.
-        if (length <= 0) {
-          set({ isPlaying, isLoading: isBuffering });
+        // Hold the saved position until the seek lands: reports sent before it
+        // still say 0. A track that plays on without a known duration, or
+        // cannot be seeked, goes back to the engine's own time.
+        const seekNow = length > 0 && !resumeSeekSent;
+        if (seekNow || currentTime < Math.min(RESUME_START_SECONDS, resumeAt)) {
+          set({
+            isPlaying,
+            isLoading: isBuffering,
+            currentTime: resumeAt,
+            ...(length > 0 && { duration: length }),
+          });
+          if (seekNow) {
+            resumeSeekSent = true;
+            transport?.seekTo(resumeAt);
+          }
           return;
         }
-        set({
-          isPlaying,
-          isLoading: isBuffering,
-          currentTime: resumeAt,
-          duration: length,
-          resumeAt: null,
-        });
-        transport?.seekTo(resumeAt);
-        return;
+        set({ resumeAt: null });
       }
       set({
         isPlaying,
