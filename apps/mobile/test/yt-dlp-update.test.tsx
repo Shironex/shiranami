@@ -45,11 +45,37 @@ describe('automatic update', () => {
     expect(mockUpdate).toHaveBeenCalledTimes(2);
   });
 
-  it('fails silently and tries again next time', async () => {
-    mockUpdate.mockRejectedValueOnce(new Error('offline'));
+  const failWith = (code: string) =>
+    mockUpdate.mockRejectedValueOnce(Object.assign(new Error('x'), { code }));
+
+  it.each(['offline', 'network'])('tries again next time when it was %s', async code => {
+    failWith(code);
+    await check();
+    expect(useYtDlpStore.getState()).toMatchObject({ failure: null, checkedAt: null });
+    restart();
+    await check();
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits the usual time after another failure, without calling it up to date', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000_000_000);
+    failWith('failed');
     await check();
     expect(useYtDlpStore.getState()).toMatchObject({ failure: null, checkedAt: null });
     await check();
+    restart();
+    await check();
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+
+    now.mockReturnValue(1_000_000_000 + 3 * DAY_MS);
+    await check();
+    expect(mockUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('can still be asked for in Settings after a failure', async () => {
+    failWith('failed');
+    await check();
+    await useYtDlpStore.getState().check(mockDb, { manual: true });
     expect(mockUpdate).toHaveBeenCalledTimes(2);
   });
 });
