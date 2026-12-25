@@ -179,6 +179,15 @@ overrides:
   # that pnpm 10.9.0 does not enforce. Relax to a floor once it has aged.
   effect@3: 3.22.5
 
+# Two versions of @types/react are installed: Expo's for apps/mobile and a newer
+# one for the web apps. Over forty packages use it without declaring it and got
+# whichever one pnpm had put in its hidden hoist folder, which differs from
+# install to install, so the type checks failed now and then. Without it there
+# they reach the root's devDependency, the version of the web apps.
+hoistPattern:
+  - '*'
+  - '!@types/react'
+
 # Dependencies that packages use without declaring them. They only worked
 # through accidental hoisting; under pnpm's isolated linker Metro cannot bundle
 # without them. Drop an entry once the package declares the dependency itself.
@@ -188,14 +197,10 @@ overrides:
 # - react-native-worklets: its Babel plugin (loaded by reanimated) requires
 #   @babel/traverse, @babel/generator and @babel/types.
 # - @rn-primitives/*: the type declarations import React but the packages do
-#   not declare @types/react. TypeScript then walks up into pnpm's hidden
-#   hoist folder and picks the web app's @types/react, a second copy that
-#   breaks every `ref` prop in apps/mobile. The optional peer links the
+#   not declare @types/react. TypeScript then walks up to the root's copy (see
+#   hoistPattern), which is the web app's version and a second one that breaks
+#   every `ref` prop in apps/mobile. The optional peer links the
 #   consumer's own copy instead.
-# - @dnd-kit/*, @sentry/react, cmdk, framer-motion, motion, react-i18next: the
-#   same for apps/web. Which copy the hoist folder holds differs from install to
-#   install, so the web type check failed only now and then. motion is listed to
-#   pass the peer on to framer-motion.
 packageExtensions:
   '@rn-primitives/portal':
     peerDependencies:
@@ -204,54 +209,6 @@ packageExtensions:
       '@types/react':
         optional: true
   '@rn-primitives/slot':
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  '@dnd-kit/core':
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  '@dnd-kit/sortable':
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  '@dnd-kit/utilities':
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  '@sentry/react':
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  cmdk:
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  framer-motion:
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  motion:
-    peerDependencies:
-      '@types/react': '*'
-    peerDependenciesMeta:
-      '@types/react':
-        optional: true
-  react-i18next:
     peerDependencies:
       '@types/react': '*'
     peerDependenciesMeta:
