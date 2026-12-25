@@ -85,6 +85,7 @@ describe('stored lyrics', () => {
     ['a rate limit', { status: 429 }, { status: 429 }],
     ['a failed search', { status: 404 }, { status: 500 }],
     ['a busy lookup and an empty search', { status: 429 }, { body: [] }],
+    ['a refused lookup and an empty search', { status: 400 }, { body: [] }],
     ['a search without a list', { status: 404 }, { body: { message: 'x' } }],
   ] as [string, Answer, Answer][])('stores nothing after %s', async (name, get, search) => {
     lrclib(get, search);
@@ -100,6 +101,19 @@ describe('stored lyrics', () => {
 
     expect(result.current.lyrics.plain).toBe('maybe another version');
     expect(await rows()).toEqual([]);
+  });
+
+  it('asks without a duration that lrclib would refuse', async () => {
+    const fetchMock = lrclib({ status: 404 });
+    const ask = (title: string, duration: number) =>
+      loadLyrics(mockDb, lyricsKey(title, 'Artist')!, { ...song(title), duration });
+
+    await ask('Hour', 3600);
+    await ask('Long mix', 3601);
+
+    const lookups = fetchMock.mock.calls.map(([url]) => url).filter(url => url.includes('/get?'));
+    expect(lookups[0]).toContain('duration=3600');
+    expect(lookups[1]).not.toContain('duration');
   });
 
   it('ends loading after a failure', async () => {
@@ -159,6 +173,25 @@ describe('refetching', () => {
 
     expect(result.current.lyrics.plain).toBe('fresh words');
     expect((await rows())[0].plain).toBe('fresh words');
+  });
+
+  it('keeps the newer of two refetches when the older one answers last', async () => {
+    let answerOlder!: () => void;
+    globalThis.fetch = jest.fn(
+      () =>
+        new Promise(resolve => {
+          answerOlder = () =>
+            resolve({ ok: true, json: async () => ({ plainLyrics: 'older words' }) });
+        })
+    ) as unknown as typeof fetch;
+    const older = refetchLyrics(mockDb, song('Twice'));
+
+    lrclib({ body: { plainLyrics: 'newer words' } });
+    await refetchLyrics(mockDb, song('Twice'));
+    answerOlder();
+    await older;
+
+    expect((await rows())[0].plain).toBe('newer words');
   });
 
   it('reports on the action label and calls back when lyrics arrive', async () => {

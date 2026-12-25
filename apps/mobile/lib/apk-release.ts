@@ -13,7 +13,7 @@ export interface ApkRelease {
   url: string;
 }
 
-const RELEASES_API = 'https://api.github.com/repos/Shironex/shiranami/releases?per_page=30';
+const RELEASES_API = 'https://api.github.com/repos/Shironex/shiranami/releases?per_page=100';
 const REQUEST_TIMEOUT_MS = 15_000;
 
 const VERSION = /^\d+(\.\d+)*$/;

@@ -18,6 +18,9 @@ export function useLyrics(title?: string, artist?: string, album?: string, durat
   const latestKey = useRef(key);
   latestKey.current = key;
 
+  // Coming back to a song whose lookup failed counts as loading again.
+  useEffect(() => () => setSettled(null), [key]);
+
   useEffect(() => {
     const reqId = ++requestRef.current;
     if (!key || !title || !artist || cachedLyrics(key)) return;

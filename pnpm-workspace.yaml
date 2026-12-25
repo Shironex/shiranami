@@ -192,6 +192,10 @@ overrides:
 #   hoist folder and picks the web app's @types/react, a second copy that
 #   breaks every `ref` prop in apps/mobile. The optional peer links the
 #   consumer's own copy instead.
+# - @dnd-kit/*, @sentry/react, cmdk, framer-motion, motion, react-i18next: the
+#   same for apps/web. Which copy the hoist folder holds differs from install to
+#   install, so the web type check failed only now and then. motion is listed to
+#   pass the peer on to framer-motion.
 packageExtensions:
   '@rn-primitives/portal':
     peerDependencies:
@@ -200,6 +204,54 @@ packageExtensions:
       '@types/react':
         optional: true
   '@rn-primitives/slot':
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  '@dnd-kit/core':
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  '@dnd-kit/sortable':
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  '@dnd-kit/utilities':
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  '@sentry/react':
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  cmdk:
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  framer-motion:
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  motion:
+    peerDependencies:
+      '@types/react': '*'
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+  react-i18next:
     peerDependencies:
       '@types/react': '*'
     peerDependenciesMeta:

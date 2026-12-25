@@ -123,10 +123,30 @@ describe('saving the queue', () => {
 
   it('writes nothing before the library has loaded', async () => {
     await saveQueue(mockDb, saved(), saved());
-    await renderHook(() => useQueueState(false));
+    const write = jest.spyOn(mockDb, 'runAsync');
+    const { result } = await renderHook(() => useQueueState(false));
     await act(async () => store().cycleRepeatMode());
 
-    expect((await loadQueue(mockDb))?.queue).toEqual(['a', 'b', 'c', 'd']);
+    expect(result.current).toBe(false);
+    expect(store().queue).toEqual([]);
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it('writes the lists again with a change made while writing them failed', async () => {
+    await launch();
+    await act(async () => store().playFromList([a, b], 0));
+    jest.spyOn(mockDb, 'runAsync').mockRejectedValueOnce(new Error('disk full'));
+
+    await act(async () => {
+      store().playFromList([b, a], 1);
+      store().cycleRepeatMode();
+    });
+
+    expect(await loadQueue(mockDb)).toMatchObject({
+      queue: ['b', 'a'],
+      queueIndex: 1,
+      repeatMode: 'all',
+    });
   });
 });
 
