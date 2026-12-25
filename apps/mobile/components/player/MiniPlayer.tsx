@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { Easing, FadeOut, cubicBezier } from 'react-native-reanimated';
+import Animated, { Easing, FadeOut, cubicBezier, useReducedMotion } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import Pause from 'lucide-react-native/icons/pause';
 import Play from 'lucide-react-native/icons/play';
@@ -19,7 +19,6 @@ const EASE = Easing.bezier(...EASE_OUT_QUART);
 /** A CSS animation, since an entering one can stop short of full opacity when frames are late. */
 const FADE_IN = {
   animationName: { from: { opacity: 0 } },
-  animationDuration: 200,
   animationTimingFunction: cubicBezier(...EASE_OUT_QUART),
 } as const;
 
@@ -65,6 +64,8 @@ function MiniPlayerInner() {
   const togglePlay = usePlayerStore(s => s.togglePlay);
   const next = usePlayerStore(s => s.next);
   const clearQueue = usePlayerStore(s => s.clearQueue);
+  // A CSS animation does not follow the phone's setting by itself.
+  const reduceMotion = useReducedMotion();
   const rowRef = useRef<View>(null);
   const artRef = useRef<View>(null);
 
@@ -86,7 +87,10 @@ function MiniPlayerInner() {
   const live = mode === 'live';
 
   return (
-    <Animated.View style={FADE_IN} exiting={FadeOut.duration(150).easing(EASE)}>
+    <Animated.View
+      style={{ ...FADE_IN, animationDuration: reduceMotion ? 0 : 200 }}
+      exiting={FadeOut.duration(150).easing(EASE)}
+    >
       <View
         ref={rowRef}
         collapsable={false}
