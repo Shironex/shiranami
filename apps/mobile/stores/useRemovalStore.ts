@@ -29,6 +29,8 @@ interface RemovalActions {
   undo: () => Promise<void>;
   /** Makes the pending removal final: rows first, then the app's own files. */
   commit: () => Promise<void>;
+  /** Waits until no removal can touch this song's row or file any more, ending its undo window. */
+  settle: (trackId: string) => Promise<void>;
 }
 
 let timer: ReturnType<typeof setTimeout> | null = null;
@@ -127,5 +129,10 @@ export const useRemovalStore = create<RemovalState & RemovalActions>((set, get) 
     const writing = write(pending);
     written = Promise.allSettled([written, writing]).then(() => undefined);
     return writing;
+  },
+
+  settle: async trackId => {
+    if (get().pending?.tracks.some(t => t.id === trackId)) await get().commit();
+    await written;
   },
 }));

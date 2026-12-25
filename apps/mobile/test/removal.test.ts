@@ -287,6 +287,25 @@ describe('removing tracks with undo', () => {
     });
   });
 
+  it('settles only the removal of the song asked for', async () => {
+    remove(a);
+    await useRemovalStore.getState().settle('b');
+    expect(useRemovalStore.getState().pending).not.toBeNull();
+    await useRemovalStore.getState().settle('a');
+    expect(useRemovalStore.getState().pending).toBeNull();
+    expect(db.tables.get('tracks')).toEqual(['b', 'c', 'd']);
+    expect(mockDeleteFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('settles a removal that is being written already', async () => {
+    remove(a);
+    remove(c);
+    await useRemovalStore.getState().settle('a');
+    expect(db.tables.get('tracks')).toEqual(['b', 'c', 'd']);
+    expect(mockDeleteFile).toHaveBeenCalledTimes(1);
+    expect(useRemovalStore.getState().pending?.tracks).toEqual([c]);
+  });
+
   describe('the queue', () => {
     it('drops a queued song and keeps the playing one', () => {
       player().playFromList([a, b, c, d], 2);

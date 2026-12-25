@@ -125,6 +125,27 @@ describe('saving', () => {
     expect(store().saves).toEqual([makeSave()]);
   });
 
+  it('finishes a removal that can still be undone before the song is saved again', async () => {
+    mockNative.saves = [finishedSave()];
+    await store().refresh(db);
+    useRemovalStore.getState().remove(db, usePlayerStore.getState().library);
+    // By the time the download starts, the old row and file are gone.
+    mockNative.start.mockImplementation(async () => {
+      expect(await loadLibrary(db)).toEqual([]);
+      expect(mockDeleteFile).toHaveBeenCalledTimes(1);
+    });
+    await store().save(VIDEO);
+    expect(mockNative.start).toHaveBeenCalledTimes(1);
+    expect(store().saves).toEqual([makeSave()]);
+
+    mockNative.saves = [finishedSave()];
+    await store().refresh(db);
+    await useRemovalStore.getState().commit();
+    expect(await loadLibrary(db)).toHaveLength(1);
+    expect(usePlayerStore.getState().library).toHaveLength(1);
+    expect(mockDeleteFile).toHaveBeenCalledTimes(1);
+  });
+
   it('does not bring back another song whose removal can still be undone', async () => {
     mockNative.saves = [finishedSave()];
     await store().refresh(db);

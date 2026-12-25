@@ -1,7 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { create } from 'zustand';
 import { withLibraryLock } from '@/lib/library-scan';
-import { addSavedTrack } from '@/lib/youtube-save';
+import { addSavedTrack, youtubeTrackId } from '@/lib/youtube-save';
 import {
   cancelSave,
   forgetSave,
@@ -11,7 +11,7 @@ import {
   type YouTubeSave,
   type YouTubeVideo,
 } from '@/modules/youtube-audio';
-import { reloadLibrary } from '@/stores/useRemovalStore';
+import { reloadLibrary, useRemovalStore } from '@/stores/useRemovalStore';
 
 interface YouTubeSaveState {
   /** The native save queue as last read, oldest first. Finished songs are not in it. */
@@ -83,6 +83,8 @@ export const useYouTubeSaveStore = create<YouTubeSaveState>((set, get) => ({
     // Shown at once; the native queue's own answer follows.
     set({ saves: [...others, entry(video)] });
     try {
+      // A removal that can still be undone would later delete the new row and file.
+      await useRemovalStore.getState().settle(youtubeTrackId(video.id));
       await startSave(video);
     } catch (error) {
       const failed: YouTubeSave = {
