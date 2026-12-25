@@ -224,6 +224,28 @@ class Update(WithFakes):
         pathlib.Path(self.files, 'yt-dlp', NEWER, 'yt_dlp', '__init__.py').write_text('raise SyntaxError("x")')
         self.assertEqual(self.restart(), BUNDLED)
         self.assertEqual(self.restart(), BUNDLED)
+        self.assertIn('rejected', self.left())
+
+    def test_passing_trouble_keeps_the_installed_release_for_the_next_start(self):
+        self.install(NEWER)
+        start = pathlib.Path(self.files, 'yt-dlp', NEWER, 'yt_dlp', '__init__.py')
+        works = start.read_text()
+        for trouble in ('OSError(5, "I/O error")', 'MemoryError()'):
+            with self.subTest(trouble):
+                start.write_text(f'raise {trouble}')
+                self.assertEqual(self.restart(), BUNDLED)
+                self.assertEqual(self.using(), BUNDLED)
+                self.assertEqual(self.left(), [NEWER, 'active'])
+                start.write_text(works)
+                self.assertEqual(self.restart(), NEWER)
+
+    def test_passing_trouble_during_an_update_lets_it_be_fetched_again(self):
+        broken = support.zipped(support.fake_files(NEWER, init='raise OSError(28, "No space left on device")'))
+        answer, _ = self.install(NEWER, broken)
+        self.assertEqual(answer['code'], 'failed')
+        self.assertEqual((self.left(), self.using()), ([], BUNDLED))
+        answer, _ = self.install(NEWER)
+        self.assertEqual((answer, self.using()), ({'ok': True, 'version': NEWER}, NEWER))
 
     def test_an_app_update_that_bundles_a_newer_one_wins(self):
         self.install(NEWER)

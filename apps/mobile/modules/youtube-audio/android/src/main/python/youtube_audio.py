@@ -162,6 +162,11 @@ def _load(version):
     return yt_dlp
 
 
+def _is_passing(error):
+    """Trouble of the phone (storage, memory), which says nothing about the release."""
+    return isinstance(error, (OSError, MemoryError))
+
+
 def _yt_dlp():
     if 'yt_dlp' in sys.modules:
         return sys.modules['yt_dlp']
@@ -170,12 +175,14 @@ def _yt_dlp():
         return _load(None)
     try:
         return _load(version)
-    except Exception:
+    except Exception as error:
         # A release that does not start here (it may need a newer Python) must
         # not lock the app out: go back to the bundled one, and do not fetch
-        # that release again.
-        _write('rejected', version)
-        _write('active', None)
+        # that release again. After passing trouble it gets another chance when
+        # the app starts next.
+        if not _is_passing(error):
+            _write('rejected', version)
+            _write('active', None)
         return _load(None)
 
 
@@ -356,7 +363,8 @@ def use_update(tag):
     try:
         _load(tag)
     except Exception as error:
-        _write('rejected', tag)
+        if not _is_passing(error):
+            _write('rejected', tag)
         shutil.rmtree(os.path.join(_updates(), tag), ignore_errors=True)
         _load(before)
         raise Failure('failed', f'yt-dlp {tag} does not start here: {error}') from error
