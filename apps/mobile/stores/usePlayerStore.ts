@@ -56,6 +56,9 @@ export const RESTART_THRESHOLD_SECONDS = 3;
 /** A resumed track that reports less than this has not reached its saved spot yet. */
 const RESUME_START_SECONDS = 1;
 
+/** An engine this close behind the saved spot goes on from where it is. */
+const RESUME_SLACK_SECONDS = 3;
+
 interface PlayerState {
   library: Track[];
   currentTrack: Track | null;
@@ -227,6 +230,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
   let resumeSeekSent = false;
   /** Whether the engine has reported standing still since the track broke off. */
   let stoppedSinceError = false;
+  /** Whether it broke off before it got back to its saved spot, which the engine then lacks. */
+  let brokeBeforeSpot = false;
 
   const loadAndPlay = (track: Track) => {
     transport?.load(track);
@@ -615,7 +620,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     _syncPlayback: ({ isPlaying, isBuffering, currentTime, duration }) => {
-      const { currentTrack, isCued, error, resumeAt } = get();
+      const { currentTrack, isCued, error, currentTime: held } = get();
       if (isCued) {
         // Nothing is loaded for a restored track, so the engine has nothing to
         // report. One that broke off can be started again without the app, from
@@ -624,8 +629,11 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         if (error === null) return;
         if (!isPlaying) stoppedSinceError = true;
         if (!isPlaying || !stoppedSinceError) return;
-        set({ isCued: false, error: null });
+        const behind = brokeBeforeSpot && currentTime < held - RESUME_SLACK_SECONDS;
+        if (behind) resumeSeekSent = false;
+        set({ isCued: false, error: null, ...(behind && { resumeAt: held }) });
       }
+      const { resumeAt } = get();
       const live = currentTrack?.isLive ?? false;
       const length = live || !isFinite(duration) ? 0 : duration;
       if (resumeAt !== null) {
@@ -656,11 +664,13 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       });
     },
     _setError: error => {
-      const { currentTrack } = get();
+      const { currentTrack, isCued, resumeAt } = get();
       // The engine drops a track it could not go on with (a stream that lost the
       // network for long). Cueing it lets play load it again from the same spot.
       const dropped = error !== null && currentTrack !== null && !currentTrack.isLive;
       stoppedSinceError = false;
+      // An error is reported more than once, and only the first still has `resumeAt`.
+      if (dropped) brokeBeforeSpot = resumeAt !== null || (isCued && brokeBeforeSpot);
       set({
         error,
         isLoading: false,

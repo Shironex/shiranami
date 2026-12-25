@@ -220,6 +220,51 @@ describe('playback service', () => {
       expect(store().currentTime).toBe(90);
     });
 
+    describe('and a retry in the app failed before it loaded', () => {
+      const failed = { currentTime: 0, duration: 0, playing: false, isLoaded: false };
+
+      const retryAndFail = () => {
+        breakOff();
+        store().play();
+        emit({ ...failed, error: 'Source error' });
+        emit({ ...failed, error: 'Source error' });
+        emit(failed);
+        mockPlayer.seekTo.mockClear();
+      };
+
+      it('keeps the spot when play then comes from the lock screen', () => {
+        retryAndFail();
+        emit({ currentTime: 1 });
+        expect(store().currentTime).toBe(90);
+        expect(mockPlayer.seekTo).toHaveBeenCalledWith(90);
+      });
+
+      it('does not seek when the engine goes on at about that spot', () => {
+        retryAndFail();
+        emit({ currentTime: 89 });
+        expect(store().currentTime).toBe(89);
+        expect(mockPlayer.seekTo).not.toHaveBeenCalled();
+      });
+
+      it('goes to the spot of a seek back made while it was broken', () => {
+        retryAndFail();
+        store().seek(20);
+        mockPlayer.seekTo.mockClear();
+        emit({ currentTime: 1 });
+        expect(store().currentTime).toBe(20);
+        expect(mockPlayer.seekTo).toHaveBeenCalledWith(20);
+      });
+    });
+
+    it('follows a seek back on the lock screen for a track that had loaded', () => {
+      breakOff();
+      mockPlayer.seekTo.mockClear();
+      emit({ currentTime: 30, playing: false });
+      emit({ currentTime: 30 });
+      expect(store().currentTime).toBe(30);
+      expect(mockPlayer.seekTo).not.toHaveBeenCalled();
+    });
+
     it('takes it off the lock screen when it leaves the queue', () => {
       breakOff();
       store().removeFromQueue(0);
