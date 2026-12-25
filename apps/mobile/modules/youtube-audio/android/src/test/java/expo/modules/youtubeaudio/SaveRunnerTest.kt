@@ -240,6 +240,34 @@ class SaveRunnerTest {
   }
 
   @Test
+  fun anUnforeseenErrorOfAnyKindFailsOnlyThatSong() {
+    add(a, b)
+    // Like Android's JSONException: neither a Failure nor a RuntimeException.
+    phone.onSource = once { throw Exception("checked") }
+    assertTrue(runner.run(Stop()))
+    assertEquals(listOf(SaveState.FAILED, SaveState.SAVED), states())
+    assertEquals("failed", list.find(a)!!.error)
+  }
+
+  @Test
+  fun aPartThatCannotBeOpenedFailsOnlyThatSong() {
+    add(a, b)
+    File(tracks, "yt-$a.part/in the way").mkdirs()
+    assertTrue(runner.run(Stop()))
+    assertEquals(listOf(SaveState.FAILED, SaveState.SAVED), states())
+    assertEquals("storage", list.find(a)!!.error)
+  }
+
+  @Test
+  fun troubleAroundTheDownloadDoesNotEndTheRun() {
+    add(a)
+    phone.online = { throw SecurityException("a bug of some phones") }
+    list.onChange = { throw IllegalStateException("no notification now") }
+    assertTrue(runner.run(Stop()))
+    assertEquals(listOf(SaveState.SAVED), states())
+  }
+
+  @Test
   fun cancellingAndSavingAgainAtAnyMomentLosesNothing() {
     for (round in 1..40) {
       add(a, b)

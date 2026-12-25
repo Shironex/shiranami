@@ -101,7 +101,7 @@ internal class SaveList(private val file: File) {
     synchronized(this) {
       saves = saves.map { if (it.ticket == save.ticket) it.copy(written = written, total = total) else it }
     }
-    onChange()
+    changed()
   }
 
   private fun change(edit: (List<Save>) -> List<Save>) {
@@ -111,12 +111,21 @@ internal class SaveList(private val file: File) {
       saves = next
       store()
     }
-    onChange()
+    changed()
+  }
+
+  /** Showing a change can fail in its own ways, such as a refused notification. The save goes on. */
+  private fun changed() {
+    try {
+      onChange()
+    } catch (_: Exception) {
+      // The next change shows this one too.
+    }
   }
 
   private fun store() {
-    val text = JSONArray(saves.map { JSONObject(it.toMap()) }).toString()
     try {
+      val text = JSONArray(saves.map { JSONObject(it.toMap()) }).toString()
       file.parentFile?.mkdirs()
       val next = File(file.path + ".new")
       next.outputStream().use { out ->
@@ -124,8 +133,8 @@ internal class SaveList(private val file: File) {
         out.fd.sync()
       }
       if (!next.renameTo(file)) throw IOException("rename failed")
-    } catch (_: IOException) {
-      // A full disk. The list still works in memory, and the save itself will say so.
+    } catch (_: Exception) {
+      // A full disk, or a value JSON has no form for. The list still works in memory, and the save itself will say so.
     }
   }
 

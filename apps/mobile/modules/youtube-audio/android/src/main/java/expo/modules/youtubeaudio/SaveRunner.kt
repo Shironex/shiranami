@@ -52,7 +52,7 @@ internal class SaveRunner(
         // Only this song was cancelled. It may be back in line already, so the list cannot tell.
         if (!stop.requested || !list.holds(save)) continue
         // The system stops a job as soon as its network goes, before a read fails.
-        val state = if (phone.online()) SaveState.QUEUED else SaveState.OFFLINE
+        val state = if (online()) SaveState.QUEUED else SaveState.OFFLINE
         list.update(save) { it.copy(state = state) }
         return false
       } finally {
@@ -102,8 +102,9 @@ internal class SaveRunner(
     } catch (failure: Failure) {
       stop.check()
       fail(save, failure)
-    } catch (error: RuntimeException) {
+    } catch (error: Exception) {
       // Not foreseen. One song must not take the app, or the rest of the line, with it.
+      // Every kind: Android's JSONException, for one, is not a RuntimeException.
       stop.check()
       fail(save, Failure("failed", error.toString()))
     } finally {
@@ -112,7 +113,7 @@ internal class SaveRunner(
   }
 
   private fun fail(save: Save, failure: Failure) {
-    val waits = failure.code == "network" && !phone.online()
+    val waits = failure.code == "network" && !online()
     if (waits) {
       // Offline, not broken: what is there stays, and the run waits for the network.
       list.update(save) { it.copy(state = SaveState.OFFLINE) }
@@ -180,7 +181,7 @@ internal class SaveRunner(
     var written = part.length()
     var noted = false
     var shownAt = 0L
-    FileOutputStream(part, true).use { out ->
+    storing { FileOutputStream(part, true) }.use { out ->
       do {
         val got = source.read(written, PIECE_BYTES, stop) { bytes, count ->
           if (!noted) {
@@ -204,8 +205,8 @@ internal class SaveRunner(
   }
 
   /** Runs a write. Its IOException must not look like a broken connection, which is tried again. */
-  private fun storing(write: () -> Unit) {
-    try {
+  private fun <T> storing(write: () -> T): T {
+    return try {
       write()
     } catch (error: IOException) {
       throw Failure(if (phone.freeBytes() < SPARE_BYTES) "no_space" else "storage", error.message ?: "write failed")
@@ -218,7 +219,7 @@ internal class SaveRunner(
 
   private fun waitUntilOnline(save: Save, stop: Stop): Boolean {
     var waited = 0L
-    while (!phone.online()) {
+    while (!online()) {
       if (waited >= offlineLimitMs) return false
       if (waited == 0L) list.update(save) { it.copy(state = SaveState.OFFLINE) }
       stop.sleep(offlinePollMs)
@@ -226,6 +227,13 @@ internal class SaveRunner(
       if (!list.holds(save)) return true
     }
     return true
+  }
+
+  /** Some phones throw here now and then. The download itself then shows whether there is a network. */
+  private fun online() = try {
+    phone.online()
+  } catch (_: RuntimeException) {
+    true
   }
 
   private fun part(id: String) = File(tracks, "yt-$id.part")
