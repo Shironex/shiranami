@@ -180,6 +180,11 @@ jobs:
       - name: Test
         run: pnpm --filter @shiranami/mobile test
 
+      # The yt-dlp updater: signature, checksum and version checks. It needs
+      # only the standard library, so the runner's own python3 does.
+      - name: Test Python
+        run: pnpm --filter @shiranami/mobile test:python
+
   test-storybook:
     name: Storybook Tests
     needs: [changes]
