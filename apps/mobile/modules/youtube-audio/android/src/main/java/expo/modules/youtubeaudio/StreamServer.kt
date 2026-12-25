@@ -12,6 +12,7 @@ import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Lets the player stream a video without saving it. The player only takes a
@@ -47,7 +48,7 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
 
   /** Makes sure the video plays, then answers with the url to play it from. */
   fun open(videoId: String): String {
-    startOf(opened(videoId))
+    startOf(opened(videoId), Stop())
     return "http://127.0.0.1:${port()}/$secret/$videoId"
   }
 
@@ -55,8 +56,8 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
     opened.getOrPut(videoId) { Opened(newSource(videoId)) }
   }
 
-  private fun startOf(video: Opened): ByteArray =
-    video.start ?: video.source.bytes(0, START_BYTES).also { video.start = it }
+  private fun startOf(video: Opened, stop: Stop): ByteArray =
+    video.start ?: video.source.bytes(0, START_BYTES, stop).also { video.start = it }
 
   @Synchronized
   private fun port(): Int {
@@ -88,7 +89,9 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
       val out = client.getOutputStream()
       val request = readRequest(client) ?: return out.head("400 Bad Request")
       val videoId = request.videoId(secret) ?: return out.head("404 Not Found")
-      send(opened(videoId), request, out)
+      val stop = Stop()
+      stopOnHangUp(client, stop)
+      send(opened(videoId), request, out, stop)
     } catch (_: IOException) {
       // The player hung up, as it does on every seek.
     } catch (_: Exception) {
@@ -97,8 +100,22 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
     }
   }
 
-  private fun send(video: Opened, request: Request, out: OutputStream) {
-    val start = startOf(video)
+  /**
+   * Ends the wait for YouTube's bytes once the player has closed the connection,
+   * so that it frees its place. The player sends nothing after its request, so
+   * the read only returns when the connection is gone.
+   */
+  private fun stopOnHangUp(client: Socket, stop: Stop) {
+    client.soTimeout = 0
+    val input = client.getInputStream()
+    thread(isDaemon = true, name = "youtube-stream-watch") {
+      runCatching { while (input.read() >= 0) Unit }
+      stop.request()
+    }
+  }
+
+  private fun send(video: Opened, request: Request, out: OutputStream, stop: Stop) {
+    val start = startOf(video, stop)
     val source = video.source
     val total = source.total
     val from = request.from
@@ -122,16 +139,16 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
     // Whole pieces, held in memory: the player stops reading for a minute at a
     // time once it has buffered enough, and YouTube drops a connection left waiting.
     while (at < end) {
-      val piece = source.bytes(at, minOf(PIECE_BYTES, end - at))
+      val piece = source.bytes(at, minOf(PIECE_BYTES, end - at), stop)
       out.write(piece)
       at += piece.size
     }
     out.flush()
   }
 
-  private fun AudioSource.bytes(from: Long, limit: Long): ByteArray {
+  private fun AudioSource.bytes(from: Long, limit: Long, stop: Stop): ByteArray {
     val piece = ByteArrayOutputStream(limit.toInt())
-    read(from, limit, Stop()) { bytes, count -> piece.write(bytes, 0, count) }
+    read(from, limit, stop) { bytes, count -> piece.write(bytes, 0, count) }
     return piece.toByteArray()
   }
 

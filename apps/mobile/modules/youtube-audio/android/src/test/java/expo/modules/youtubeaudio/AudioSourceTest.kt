@@ -113,6 +113,17 @@ class AudioSourceTest {
   }
 
   @Test
+  fun aStopWhileALinkIsNotOpenYetKeepsItForTheNextReader() {
+    host.availableAt = 1001
+    val stop = Stop()
+    val stopper = thread { Thread.sleep(50); stop.request() }
+    assertThrows(Stopped::class.java) { source.all(stop = stop) }
+    stopper.join()
+    assertArrayEquals(host.data, source.all())
+    assertEquals(1, host.resolves.size)
+  }
+
+  @Test
   fun aFailureOfTheReceiverIsNotTakenForABrokenConnection() {
     assertEquals("no_space", failure { source.read(0, 10, Stop()) { _, _ -> throw Failure("no_space", "") } })
     assertEquals(1, host.requests.size)

@@ -1,10 +1,12 @@
 package expo.modules.youtubeaudio
 
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.InetAddress
 import java.net.Socket
 import java.net.SocketTimeoutException
 import java.net.URL
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -69,6 +71,42 @@ class StreamServerTest {
     while (runCatching { get(url).inputStream.readBytes().size }.getOrNull() != host.data.size) {
       assertTrue("no answer after the others left", System.nanoTime() < end)
     }
+  }
+
+  @Test
+  fun aPlayerThatHungUpDoesNotKeepItsPlaceWhileYouTubeIsAway() {
+    val away = AtomicBoolean()
+    val server = StreamServer {
+      AudioSource(host::resolve, { link, first, last -> if (away.get()) throw IOException("offline") else host.open(link, first, last) }, now = { 1000 })
+    }
+    val url = URL(server.open(id))
+    away.set(true)
+    // As many seeks as there are places, past the start kept in memory, each given up on.
+    repeat(16) { ask(url, "bytes=1000000-").use { it.getInputStream().read() } }
+    // Far sooner than the abandoned ones would run out of tries, which takes 15 seconds.
+    val end = System.nanoTime() + 5_000_000_000
+    while (runCatching { get(url.toString(), "bytes=10-19").inputStream.readBytes().size }.getOrNull() != 10) {
+      assertTrue("still refused after the others left", System.nanoTime() < end)
+      Thread.sleep(50)
+    }
+  }
+
+  @Test
+  fun aSecondConnectionForAVideoLeavesTheFirstOneBe() {
+    val url = URL(server.open(id))
+    ask(url, "bytes=1000000-").use { first ->
+      val input = first.getInputStream()
+      val begun = input.read()
+      assertArrayEquals(host.data, get(url.toString()).inputStream.readBytes())
+      val answer = byteArrayOf(begun.toByte()) + input.readBytes()
+      val body = answer.copyOfRange(String(answer, Charsets.ISO_8859_1).indexOf("\r\n\r\n") + 4, answer.size)
+      assertArrayEquals(host.data.copyOfRange(1_000_000, 3_000_000), body)
+    }
+  }
+
+  /** A bare connection, which unlike HttpURLConnection is closed when this test says so. */
+  private fun ask(url: URL, range: String) = Socket("127.0.0.1", url.port).apply {
+    getOutputStream().write("GET ${url.path} HTTP/1.1\r\nRange: $range\r\n\r\n".toByteArray())
   }
 
   private fun streamThreads() = Thread.getAllStackTraces().keys.count { it.name == "youtube-stream" }

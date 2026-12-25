@@ -60,6 +60,8 @@ internal class AudioSource(
     private set
 
   private var link: Link? = null
+  /** Whether the wait before [link] opens is over. */
+  private var waited = false
 
   /**
    * Reads up to [limit] bytes from [from] and hands them to [sink] in order.
@@ -82,7 +84,7 @@ internal class AudioSource(
       } catch (error: Refused) {
         refused = if (done > before) 1 else refused + 1
         if (refused > MAX_REFUSED) throw Failure("failed", "YouTube refused every link")
-        replace(error.link, stop)
+        replace(error.link)
         continue
       } catch (error: IOException) {
         // Cancelling closes the connection, which also ends up here.
@@ -135,25 +137,30 @@ internal class AudioSource(
   /** Threads that need a new link at the same time wait for one and share it. */
   @Synchronized
   private fun currentLink(stop: Stop): Link {
-    val known = link
-    if (known != null && (known.expiresAt == 0L || now() < known.expiresAt - EXPIRY_MARGIN_SECONDS)) return known
-    return use(resolve(itag, false), stop)
+    val known = link?.takeIf { it.expiresAt == 0L || now() < it.expiresAt - EXPIRY_MARGIN_SECONDS }
+    val current = known ?: use(resolve(itag, false))
+    // Once per link, and with a limit: a phone clock that runs behind must not stall it.
+    // A stop leaves the link for the next reader, which waits out the rest.
+    if (!waited) {
+      val wait = (current.availableAt - now()).coerceAtMost(MAX_WAIT_SECONDS)
+      if (wait > 0) stop.sleep(wait * 1000)
+      waited = true
+    }
+    return current
   }
 
   /** YouTube's quick route gave the refused link, so the next one comes through QuickJS. */
   @Synchronized
-  private fun replace(refused: Link, stop: Stop) {
-    if (link === refused) use(resolve(itag, true), stop)
+  private fun replace(refused: Link) {
+    if (link === refused) use(resolve(itag, true))
   }
 
-  private fun use(next: Link, stop: Stop): Link {
+  private fun use(next: Link): Link {
     if (itag != null && next.itag != itag) throw Failure(CHANGED, "got format ${next.itag}, not $itag")
-    // Once per link, and with a limit: a phone clock that runs behind must not stall it.
-    val wait = (next.availableAt - now()).coerceAtMost(MAX_WAIT_SECONDS)
-    if (wait > 0) stop.sleep(wait * 1000)
     itag = next.itag
     ext = next.ext.takeIf { Regex("[a-z0-9]{1,5}").matches(it) } ?: "m4a"
     link = next
+    waited = false
     return next
   }
 
