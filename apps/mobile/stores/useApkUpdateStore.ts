@@ -75,7 +75,8 @@ export const useApkUpdateStore = create<ApkUpdateState>((set, get) => ({
       const latest = await fetchLatestApk();
       const checkedAt = Date.now();
       set({ latest, checkedAt, checking: false });
-      await put(db, CHECK_KEY, JSON.stringify({ checkedAt, latest }));
+      // If the write fails the check still counts until the next start.
+      await put(db, CHECK_KEY, JSON.stringify({ checkedAt, latest })).catch(() => undefined);
     } catch {
       // Nothing is saved, so an offline start does not use up the day's check.
       set({ checking: false, failed: manual });

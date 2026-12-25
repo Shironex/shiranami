@@ -85,7 +85,7 @@ describe('fetchLatestApk', () => {
     fetchMock.mockResolvedValue({ ok: true, json: async () => [] });
     await expect(fetchLatestApk()).resolves.toBeNull();
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe('https://api.github.com/repos/Shironex/shiranami/releases?per_page=30');
+    expect(url).toBe('https://api.github.com/repos/Shironex/shiranami/releases?per_page=100');
     expect(init.headers).toEqual({ Accept: 'application/vnd.github+json' });
     expect(init.credentials).toBe('omit');
   });

@@ -106,6 +106,17 @@ describe('settings row', () => {
     expect(screen.getByRole('button', { name: 'Open release page' })).toBeTruthy();
   });
 
+  it('keeps the result when only saving it fails', async () => {
+    await render(<ApkUpdateRow />);
+    jest.spyOn(mockDb, 'runAsync').mockRejectedValue(new Error('disk full'));
+
+    await fireEvent.press(screen.getByLabelText('Check for a new Android app'));
+
+    await waitFor(() =>
+      expect(screen.getByText('0.3.0 is available, checked just now')).toBeTruthy()
+    );
+  });
+
   it('says so when a check asked for fails', async () => {
     fetchMock.mockRejectedValue(new TypeError('Network request failed'));
     await render(<ApkUpdateRow />);
