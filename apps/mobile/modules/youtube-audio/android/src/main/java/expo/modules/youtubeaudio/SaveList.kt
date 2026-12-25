@@ -2,6 +2,7 @@ package expo.modules.youtubeaudio
 
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicLong
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -25,7 +26,12 @@ internal data class Save(
   val itag: String? = null,
   /** Where the finished song and its cover are. */
   val file: String? = null,
-  val cover: String? = null
+  val cover: String? = null,
+  /**
+   * Tells this entry from a later one for the same video: a song that was
+   * cancelled and put in line again must not get the old one's results.
+   */
+  val ticket: Long = tickets.incrementAndGet()
 ) {
   val pending get() = state != SaveState.SAVED && state != SaveState.FAILED
 
@@ -34,6 +40,10 @@ internal data class Save(
     "state" to state.name.lowercase(), "error" to error, "written" to written.toDouble(),
     "total" to total.toDouble(), "itag" to itag, "file" to file, "cover" to cover
   )
+
+  private companion object {
+    val tickets = AtomicLong()
+  }
 }
 
 /**
@@ -53,6 +63,10 @@ internal class SaveList(private val file: File) {
   @Synchronized
   fun find(id: String): Save? = saves.find { it.id == id }
 
+  /** Whether this very entry is still there, and not a later one for the same video. */
+  @Synchronized
+  fun holds(save: Save) = saves.any { it.ticket == save.ticket }
+
   /** The next one to work on. */
   @Synchronized
   fun next(): Save? = saves.find { it.pending }
@@ -63,17 +77,29 @@ internal class SaveList(private val file: File) {
     if (known != null && known.state != SaveState.FAILED) list else list.filter { it.id != save.id } + save
   }
 
-  fun remove(id: String) = change { list -> list.filter { it.id != id } }
+  /** Takes a song out if [which] says so of its entry as it is now. Returns that entry, or null. */
+  fun remove(id: String, which: (Save) -> Boolean): Save? {
+    var removed: Save? = null
+    change { list ->
+      removed = list.find { it.id == id && which(it) }
+      list.filter { it !== removed }
+    }
+    return removed
+  }
 
-  /** Changes one song; does nothing when it was cancelled meanwhile. */
-  fun update(id: String, edit: (Save) -> Save) = change { list -> list.map { if (it.id == id) edit(it) else it } }
+  /** Changes one song. Returns false, and does nothing, when it was cancelled meanwhile. */
+  fun update(save: Save, edit: (Save) -> Save): Boolean {
+    var found = false
+    change { list -> list.map { if (it.ticket == save.ticket) edit(it).also { found = true } else it } }
+    return found
+  }
 
   fun updatePending(edit: (Save) -> Save) = change { list -> list.map { if (it.pending) edit(it) else it } }
 
   /** Like [update] for the byte count alone, which is not worth a write to disk. */
-  fun progress(id: String, written: Long, total: Long) {
+  fun progress(save: Save, written: Long, total: Long) {
     synchronized(this) {
-      saves = saves.map { if (it.id == id) it.copy(written = written, total = total) else it }
+      saves = saves.map { if (it.ticket == save.ticket) it.copy(written = written, total = total) else it }
     }
     onChange()
   }

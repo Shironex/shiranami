@@ -2,6 +2,7 @@ package expo.modules.youtubeaudio
 
 import java.io.File
 import java.io.IOException
+import kotlin.concurrent.thread
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -30,10 +31,13 @@ class SaveRunnerTest {
     var free = 1L shl 40
     var resolveFailure: Failure? = null
     var coverWorks = true
+    var onSource: () -> Unit = {}
+    var onCover: () -> Unit = {}
     val sources = mutableListOf<Save>()
 
     override fun source(save: Save): AudioSource {
       sources += save
+      onSource()
       val host = host(save.id)
       return AudioSource(
         { itag, solve -> resolveFailure?.let { throw it }; host.resolve(itag, solve) },
@@ -41,8 +45,10 @@ class SaveRunnerTest {
       )
     }
 
-    override fun saveCover(videoId: String, target: File) =
+    override fun saveCover(videoId: String, target: File) {
+      onCover()
       if (coverWorks) target.writeText("jpg") else throw IOException("404")
+    }
 
     override fun online() = online.invoke()
     override fun freeBytes() = free
@@ -155,6 +161,96 @@ class SaveRunnerTest {
     assertTrue(runner.run(Stop()))
     assertEquals(listOf("yt-$b.m4a"), files())
     assertEquals(listOf(b), list.all().map { it.id })
+  }
+
+  /** Runs [job] the first time only. */
+  private fun once(job: () -> Unit): () -> Unit {
+    var done = false
+    return { if (!done) { done = true; job() } }
+  }
+
+  private fun cancelAndSaveAgain() {
+    runner.cancel(a)
+    add(a)
+  }
+
+  private fun assertBothSavedWhole() {
+    assertEquals(listOf(b, a), list.all().map { it.id })
+    assertEquals(listOf(SaveState.SAVED, SaveState.SAVED), states())
+    assertEquals(listOf("yt-$a.m4a", "yt-$b.m4a"), files())
+    assertArrayEquals(host(a).data, File(tracks, "yt-$a.m4a").readBytes())
+  }
+
+  @Test
+  fun aSongCancelledAndSavedAgainWhileItResolvesDoesNotEndTheRun() {
+    add(a, b)
+    phone.onSource = once(::cancelAndSaveAgain)
+    assertTrue(runner.run(Stop()))
+    assertBothSavedWhole()
+  }
+
+  @Test
+  fun aSongSavedAgainStartsOverInsteadOfOnTheOldPart() {
+    add(a, b)
+    val again = once(::cancelAndSaveAgain)
+    host(a).beforeRead = { if (File(tracks, "yt-$a.part").length() > 0) again() }
+    assertTrue(runner.run(Stop()))
+    assertBothSavedWhole()
+    assertEquals(listOf(a, b, a), phone.sources.map { it.id })
+    assertEquals(listOf(null, null, null), phone.sources.map { it.itag })
+    assertEquals(listOf(0L, 0L), host(a).requests.map { it.first })
+  }
+
+  @Test
+  fun aSongSavedAgainDuringTheCoverDoesNotLoseItsFile() {
+    add(a, b)
+    phone.onCover = once(::cancelAndSaveAgain)
+    assertTrue(runner.run(Stop()))
+    assertBothSavedWhole()
+  }
+
+  @Test
+  fun aRunStoppedRightAfterASongWasSavedAgainKeepsItInLine() {
+    add(a)
+    val stop = Stop()
+    phone.onSource = once { cancelAndSaveAgain(); runner.stop(stop) }
+    assertFalse(runner.run(stop))
+    assertEquals(listOf(SaveState.QUEUED), states())
+    assertEquals(emptyList<String>(), files())
+  }
+
+  @Test
+  fun aFinishedSongCannotBeCancelledAwayFromItsFile() {
+    add(a)
+    // The moment it is done, before the app's JavaScript has seen it.
+    list.onChange = { if (list.find(a)?.state == SaveState.SAVED) runner.cancel(a) }
+    assertTrue(runner.run(Stop()))
+    assertEquals(listOf(SaveState.SAVED), states())
+    assertEquals(listOf("yt-$a.m4a"), files())
+  }
+
+  @Test
+  fun forgettingTakesOutFinishedAndFailedSongsOnly() {
+    add(a, b)
+    host(a).trouble.addAll(listOf(403, 403, 403))
+    runner.run(Stop())
+    add(c)
+    for (id in listOf(a, b, c)) list.remove(id) { !it.pending }
+    assertEquals(listOf(c), list.all().map { it.id })
+  }
+
+  @Test
+  fun cancellingAndSavingAgainAtAnyMomentLosesNothing() {
+    for (round in 1..40) {
+      add(a, b)
+      val tapping = thread { repeat(6) { cancelAndSaveAgain(); Thread.sleep(0, (it * round * 7919) % 900_000) } }
+      while (tapping.isAlive || list.next() != null) assertTrue(runner.run(Stop()))
+      assertEquals(setOf(a, b), list.all().filter { it.state == SaveState.SAVED }.map { it.id }.toSet())
+      assertEquals(listOf("yt-$a.m4a", "yt-$b.m4a"), files())
+      assertArrayEquals(host(a).data, File(tracks, "yt-$a.m4a").readBytes())
+      for (id in listOf(a, b)) list.remove(id) { true }
+      tracks.deleteRecursively()
+    }
   }
 
   @Test

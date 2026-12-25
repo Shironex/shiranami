@@ -32,7 +32,7 @@ internal class SaveRunner(
   private val progressEveryMs: Long = 500
 ) {
   /** The song being worked on: its own stop, for a cancel, and the run it is part of. */
-  private class Current(val id: String, val stop: Stop, val run: Stop)
+  private class Current(val save: Save, val stop: Stop, val run: Stop)
 
   private var current: Current? = null
 
@@ -49,13 +49,15 @@ internal class SaveRunner(
         if (!waitUntilOnline(save, stop)) return false
         work(save, stop)
       } catch (_: Stopped) {
-        if (list.find(save.id) == null) continue // This one was cancelled, not the run.
+        // Only this song was cancelled. It may be back in line already, so the list cannot tell.
+        if (!stop.requested || !list.holds(save)) continue
         // The system stops a job as soon as its network goes, before a read fails.
         val state = if (phone.online()) SaveState.QUEUED else SaveState.OFFLINE
-        list.update(save.id) { it.copy(state = state) }
+        list.update(save) { it.copy(state = state) }
         return false
       } finally {
-        if (list.find(save.id) == null) part(save.id).delete()
+        // No other song is worked on now, so a part here is this entry's own.
+        if (!list.holds(save)) part(save.id).delete()
       }
     }
   }
@@ -66,12 +68,16 @@ internal class SaveRunner(
     interrupt { it.run === run }
   }
 
+  /**
+   * Takes a waiting song out of the line. A finished one stays: its file is
+   * whole and on its way into the library.
+   */
+  @Synchronized
   fun cancel(id: String) {
-    val pending = list.find(id)?.pending == true
-    list.remove(id)
-    if (!pending) return
-    // A song that is being worked on cleans up after itself.
-    if (!interrupt { it.id == id }) part(id).delete()
+    val cancelled = list.remove(id) { it.pending } ?: return
+    // A song that is being worked on cleans up after itself. Under one lock, so
+    // the same song put in line again cannot start in between and lose its part.
+    if (!interrupt { it.save.ticket == cancelled.ticket }) part(id).delete()
   }
 
   @Synchronized
@@ -86,32 +92,30 @@ internal class SaveRunner(
 
   private fun work(save: Save, run: Stop) {
     val stop = Stop()
-    synchronized(this) { current = Current(save.id, stop, run) }
+    synchronized(this) { current = Current(save, stop, run) }
     try {
       run.check()
-      list.update(save.id) { it.copy(state = SaveState.PREPARING, error = null) }
-      stopIfCancelled(save.id)
+      if (!list.update(save) { it.copy(state = SaveState.PREPARING, error = null) }) throw Stopped()
       download(save, stop)
+    } catch (stopped: Stopped) {
+      throw stopped
     } catch (failure: Failure) {
       stop.check()
       fail(save, failure)
     } catch (error: RuntimeException) {
       // Not foreseen. One song must not take the app, or the rest of the line, with it.
+      stop.check()
       fail(save, Failure("failed", error.toString()))
     } finally {
       synchronized(this) { current = null }
     }
   }
 
-  private fun stopIfCancelled(id: String) {
-    if (list.find(id) == null) throw Stopped()
-  }
-
   private fun fail(save: Save, failure: Failure) {
     val waits = failure.code == "network" && !phone.online()
     if (waits) {
       // Offline, not broken: what is there stays, and the run waits for the network.
-      list.update(save.id) { it.copy(state = SaveState.OFFLINE) }
+      list.update(save) { it.copy(state = SaveState.OFFLINE) }
       return
     }
     part(save.id).delete()
@@ -120,7 +124,7 @@ internal class SaveRunner(
       list.all().filter { it.pending }.forEach { part(it.id).delete() }
       list.updatePending { it.failed(failure.code) }
     } else {
-      list.update(save.id) { it.failed(failure.code) }
+      list.update(save) { it.failed(failure.code) }
     }
   }
 
@@ -135,13 +139,13 @@ internal class SaveRunner(
     if (save.itag == null || save.total <= 0 || part.length() >= save.total) part.delete()
     var source = phone.source(if (part.exists()) save else save.copy(itag = null, total = 0))
     try {
-      fill(save.id, part, source, stop)
+      fill(save, part, source, stop)
     } catch (failure: Failure) {
       if (failure.code != AudioSource.CHANGED || !part.exists()) throw failure
       // YouTube replaced the file since the first half came in: start over, once.
       part.delete()
       source = phone.source(save.copy(itag = null, total = 0))
-      fill(save.id, part, source, stop)
+      fill(save, part, source, stop)
     }
 
     stop.check()
@@ -158,21 +162,21 @@ internal class SaveRunner(
     } catch (_: Failure) {
       false
     }
-    // Cancelled while the cover came in: the song goes too.
-    if (list.find(save.id) == null) {
-      target.delete()
-      throw Stopped()
-    }
     val size = target.length()
-    list.update(save.id) {
+    val kept = list.update(save) {
       it.copy(
         state = SaveState.SAVED, written = size, total = size,
         file = target.path, cover = cover.path.takeIf { hasCover }
       )
     }
+    // Cancelled while the cover came in: the song goes too.
+    if (!kept) {
+      target.delete()
+      throw Stopped()
+    }
   }
 
-  private fun fill(id: String, part: File, source: AudioSource, stop: Stop) {
+  private fun fill(save: Save, part: File, source: AudioSource, stop: Stop) {
     var written = part.length()
     var noted = false
     var shownAt = 0L
@@ -183,14 +187,14 @@ internal class SaveRunner(
             // The first bytes are here, so the size is known: worth keeping for a restart.
             noted = true
             checkSpace(source.total - written)
-            list.update(id) { it.copy(state = SaveState.SAVING, itag = source.itag, total = source.total) }
+            list.update(save) { it.copy(state = SaveState.SAVING, itag = source.itag, total = source.total) }
           }
           storing { out.write(bytes, 0, count) }
           written += count
           val now = System.nanoTime() / 1_000_000
           if (now - shownAt >= progressEveryMs) {
             shownAt = now
-            list.progress(id, written, source.total)
+            list.progress(save, written, source.total)
           }
         }
       } while (got > 0 && written < source.total)
@@ -216,10 +220,10 @@ internal class SaveRunner(
     var waited = 0L
     while (!phone.online()) {
       if (waited >= offlineLimitMs) return false
-      if (waited == 0L) list.update(save.id) { it.copy(state = SaveState.OFFLINE) }
+      if (waited == 0L) list.update(save) { it.copy(state = SaveState.OFFLINE) }
       stop.sleep(offlinePollMs)
       waited += offlinePollMs
-      if (list.find(save.id) == null) return true
+      if (!list.holds(save)) return true
     }
     return true
   }

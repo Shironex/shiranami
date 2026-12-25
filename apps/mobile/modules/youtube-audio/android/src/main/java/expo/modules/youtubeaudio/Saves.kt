@@ -38,8 +38,7 @@ internal object Saves {
 
   /** The song is in the library now, or its failure was read. */
   fun forget(context: Context, id: String) {
-    val save = list(context).find(id) ?: return
-    if (!save.pending) list(context).remove(id)
+    list(context).remove(id) { !it.pending }
   }
 
   /** Starts the background work unless it runs or nothing waits. The app has to be on screen. */

@@ -11,7 +11,9 @@ internal class Stopped : Exception()
 
 /** A request to stop, checked between steps, that also cuts waits short. */
 internal class Stop {
-  private var requested = false
+  @get:Synchronized
+  var requested = false
+    private set
 
   @Synchronized
   fun request() {
