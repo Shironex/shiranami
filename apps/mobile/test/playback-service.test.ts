@@ -177,6 +177,69 @@ describe('playback service', () => {
     expect(store().error).toBeNull();
   });
 
+  describe('after a track broke off', () => {
+    // What the engine sends for a lost stream: the error, then that it is idle.
+    const breakOff = () => {
+      store().playFromList([track('a'), track('b')], 0);
+      emit({ currentTime: 90 });
+      emit({ currentTime: 90, error: 'Source error', playing: false, isLoaded: false });
+      emit({ currentTime: 90, playing: false, isLoaded: false });
+    };
+
+    it('follows the engine again when play comes from the lock screen', () => {
+      breakOff();
+      mockPlayer.replace.mockClear();
+      emit({ currentTime: 90, isBuffering: true });
+      expect(store()).toMatchObject({ isPlaying: true, isLoading: true, isCued: false });
+      emit({ currentTime: 95 });
+      expect(store()).toMatchObject({ isPlaying: true, currentTime: 95, error: null });
+
+      store().togglePlay();
+      expect(mockPlayer.pause).toHaveBeenCalled();
+      store().togglePlay();
+      expect(mockPlayer.replace).not.toHaveBeenCalled();
+    });
+
+    it('does not take a late report from before the error for a new start', () => {
+      store().playFromList([track('a')], 0);
+      emit({ currentTime: 90 });
+      emit({ currentTime: 90, error: 'Source error', playing: false });
+      emit({ currentTime: 90, playing: true });
+      expect(store()).toMatchObject({ isPlaying: false, isCued: true, error: 'Source error' });
+
+      emit({ currentTime: 90, playing: false });
+      emit({ currentTime: 90, playing: true });
+      expect(store()).toMatchObject({ isPlaying: true, isCued: false, error: null });
+    });
+
+    it('shows the error again when the network is still gone', () => {
+      breakOff();
+      emit({ currentTime: 90, isBuffering: true });
+      emit({ currentTime: 90, error: 'Source error', playing: false, isLoaded: false });
+      expect(store()).toMatchObject({ isPlaying: false, isCued: true, error: 'Source error' });
+      expect(store().currentTime).toBe(90);
+    });
+
+    it('takes it off the lock screen when it leaves the queue', () => {
+      breakOff();
+      store().removeFromQueue(0);
+      expect(store()).toMatchObject({ isPlaying: false, isCued: true, error: null });
+      expect(store().currentTrack?.id).toBe('b');
+      expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(false);
+    });
+  });
+
+  it('ignores reports while a restored queue waits for its first play', () => {
+    const [a, b] = [track('a'), track('b')];
+    store().restoreQueue({
+      ...{ queue: [a, b], originalQueue: [a, b], queueIndex: 1, queueSource: 'Library' },
+      ...{ isShuffled: false, repeatMode: 'off', position: 42 },
+    });
+    emit({ currentTime: 0, playing: false });
+    emit({ currentTime: 3, playing: true });
+    expect(store()).toMatchObject({ isPlaying: false, isCued: true, currentTime: 42 });
+  });
+
   it('shows the track on the lock screen without seek buttons, leaving room for next and previous', () => {
     store().playFromList([track('a', { albumArt: 'https://art/a.jpg' })], 0);
     expect(mockPlayer.setActiveForLockScreen).toHaveBeenLastCalledWith(

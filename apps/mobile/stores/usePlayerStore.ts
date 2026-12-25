@@ -225,6 +225,8 @@ function unshuffledOrder(original: Track[], queue: Track[]): number[] {
 export const usePlayerStore = create<PlayerStore>((set, get) => {
   /** Whether the seek to `resumeAt` was already asked for. */
   let resumeSeekSent = false;
+  /** Whether the engine has reported standing still since the track broke off. */
+  let stoppedSinceError = false;
 
   const loadAndPlay = (track: Track) => {
     transport?.load(track);
@@ -278,8 +280,10 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
    * stays unloaded.
    */
   const replaceCurrent = (queue: Track[], index: number) => {
-    const { isPlaying, isCued } = get();
+    const { isPlaying, isCued, error } = get();
     if (isCued && !isPlaying) {
+      // The engine still holds a track that broke off, and the lock screen could start it again.
+      if (error !== null) transport?.stop();
       cue(queue, index, 0);
       return;
     }
@@ -611,9 +615,17 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     },
 
     _syncPlayback: ({ isPlaying, isBuffering, currentTime, duration }) => {
-      const { currentTrack, isCued, resumeAt } = get();
-      // Nothing is loaded for a cued track, so the engine has nothing to report.
-      if (isCued) return;
+      const { currentTrack, isCued, error, resumeAt } = get();
+      if (isCued) {
+        // Nothing is loaded for a restored track, so the engine has nothing to
+        // report. One that broke off can be started again without the app, from
+        // the lock screen or a headset. Follow the engine again then, but not on
+        // a report from before the error that arrives late.
+        if (error === null) return;
+        if (!isPlaying) stoppedSinceError = true;
+        if (!isPlaying || !stoppedSinceError) return;
+        set({ isCued: false, error: null });
+      }
       const live = currentTrack?.isLive ?? false;
       const length = live || !isFinite(duration) ? 0 : duration;
       if (resumeAt !== null) {
@@ -648,6 +660,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       // The engine drops a track it could not go on with (a stream that lost the
       // network for long). Cueing it lets play load it again from the same spot.
       const dropped = error !== null && currentTrack !== null && !currentTrack.isLive;
+      stoppedSinceError = false;
       set({
         error,
         isLoading: false,
