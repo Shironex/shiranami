@@ -1,6 +1,7 @@
-import { Text } from 'react-native';
-import { fireEvent } from '@testing-library/react-native';
+import { StyleSheet, Text } from 'react-native';
+import { act, fireEvent } from '@testing-library/react-native';
 import { renderRouter, screen } from 'expo-router/testing-library';
+import { usePlayerStore } from '@/stores/usePlayerStore';
 
 const mockYouTube = { supported: false };
 
@@ -73,6 +74,40 @@ describe('tabs', () => {
     expect(screen.getByRole('tab', { name: 'Library' }).props.accessibilityState).toEqual({
       selected: false,
     });
+  });
+
+  // Where things end up is React's own style, not something an animation has to reach.
+  const styleOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style);
+
+  it('puts the selected squircle on the open tab', async () => {
+    mockYouTube.supported = true;
+    await renderTabs();
+    await fireEvent(screen.getByRole('tab', { name: 'Library' }), 'layout', {
+      nativeEvent: { layout: { x: 0, y: 0, width: 392, height: 64 } },
+    });
+    expect(styleOf('dock-slider').transform).toEqual([{ translateX: 0 }]);
+
+    await fireEvent.press(screen.getByRole('tab', { name: 'Search' }));
+    expect(styleOf('dock-slider').transform).toEqual([{ translateX: 95 * 3 }]);
+  });
+
+  it('makes room for the player row while there is a track', async () => {
+    await renderTabs();
+    expect(styleOf('dock-player').height).toBe(0);
+
+    const track = {
+      id: 'a',
+      title: 'a',
+      artist: '',
+      album: '',
+      duration: 1,
+      filePath: 'file:///a',
+    };
+    await act(async () => usePlayerStore.getState().playFromList([track], 0));
+    expect(styleOf('dock-player').height).toBe(64);
+
+    await act(async () => usePlayerStore.getState().clearQueue());
+    expect(styleOf('dock-player').height).toBe(0);
   });
 
   it("shows the Search tab on one that can, whatever the build's environment says", async () => {

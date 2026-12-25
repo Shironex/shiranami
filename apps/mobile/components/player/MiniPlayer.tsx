@@ -1,6 +1,6 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import Animated, { Easing, FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { Easing, FadeOut, cubicBezier } from 'react-native-reanimated';
 import { useRouter } from 'expo-router';
 import Pause from 'lucide-react-native/icons/pause';
 import Play from 'lucide-react-native/icons/play';
@@ -9,13 +9,19 @@ import X from 'lucide-react-native/icons/x';
 import { ArtTile } from '@/components/art/ArtTile';
 import { IconButton } from '@/components/ui/icon-button';
 import { Text } from '@/components/ui/text';
-import { dockPlayerMode } from '@/lib/dock';
+import { DOCK_PLAYER_HEIGHT, dockPlayerMode } from '@/lib/dock';
 import { registerMiniPlayer } from '@/lib/player-origin';
 import type { Rect } from '@/lib/player-stage';
 import { EASE_OUT_QUART, colors } from '@/lib/theme';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 
 const EASE = Easing.bezier(...EASE_OUT_QUART);
+/** A CSS animation, since an entering one can stop short of full opacity when frames are late. */
+const FADE_IN = {
+  animationName: { from: { opacity: 0 } },
+  animationDuration: 200,
+  animationTimingFunction: cubicBezier(...EASE_OUT_QUART),
+} as const;
 
 function measureRect(view: View | null): Promise<Rect | null> {
   return new Promise(resolve => {
@@ -80,11 +86,13 @@ function MiniPlayerInner() {
   const live = mode === 'live';
 
   return (
-    <Animated.View
-      entering={FadeIn.duration(200).easing(EASE)}
-      exiting={FadeOut.duration(150).easing(EASE)}
-    >
-      <View ref={rowRef} collapsable={false} className="h-16 flex-row items-center pr-1.5">
+    <Animated.View style={FADE_IN} exiting={FadeOut.duration(150).easing(EASE)}>
+      <View
+        ref={rowRef}
+        collapsable={false}
+        className="flex-row items-center pr-1.5"
+        style={{ height: DOCK_PLAYER_HEIGHT }}
+      >
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Open player, ${track.title}`}

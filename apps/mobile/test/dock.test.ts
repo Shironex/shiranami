@@ -1,4 +1,11 @@
-import { DOCK_MIN_GAP, dockBottom, dockPlayerMode, dockSliderX, dockTabWidth } from '@/lib/dock';
+import {
+  DOCK_MIN_GAP,
+  dockBottom,
+  dockHeight,
+  dockPlayerMode,
+  dockSliderX,
+  dockTabWidth,
+} from '@/lib/dock';
 import type { Track } from '@/stores/usePlayerStore';
 
 const song: Track = {
@@ -21,6 +28,12 @@ describe('dock', () => {
     expect(dockBottom(0)).toBe(DOCK_MIN_GAP);
     expect(dockBottom(24)).toBe(26);
     expect(dockBottom(48)).toBe(50);
+  });
+
+  it('covers the tabs, the player row while there is one, and the gap below', () => {
+    expect(dockHeight(24, true, false)).toBe(26 + 64 + 2);
+    expect(dockHeight(24, true, true)).toBe(26 + 64 + 64 + 2);
+    expect(dockHeight(0, false, false)).toBe(12 + 56 + 2);
   });
 
   it('splits the row into equal tab cells inside the padding', () => {

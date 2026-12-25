@@ -1,11 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, {
-  Easing,
-  useAnimatedStyle,
-  useSharedValue,
-  withTiming,
-} from 'react-native-reanimated';
+import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 import type { BottomTabBarProps } from 'expo-router/tabs';
 import LibraryIcon from 'lucide-react-native/icons/library';
 import ListMusic from 'lucide-react-native/icons/list-music';
@@ -14,9 +9,8 @@ import Search from 'lucide-react-native/icons/search';
 import type { IconComponent } from '@/components/ui/icon';
 import { Text } from '@/components/ui/text';
 import { useSettingsContext } from '@/context/SettingsContext';
-import { DOCK_TAB_INSET, dockSliderX, dockTabWidth } from '@/lib/dock';
+import { DOCK_TAB_INSET, dockSliderX, dockTabWidth, dockTabsHeight } from '@/lib/dock';
 import { EASE_OUT_QUART, colors } from '@/lib/theme';
-import { cn } from '@/lib/utils';
 
 const ICONS: Record<string, IconComponent> = {
   index: LibraryIcon,
@@ -26,7 +20,8 @@ const ICONS: Record<string, IconComponent> = {
   search: Search,
 };
 
-const SLIDE = { duration: 220, easing: Easing.bezier(...EASE_OUT_QUART) };
+const SLIDE_MS = 220;
+const SLIDE_EASING = cubicBezier(...EASE_OUT_QUART);
 
 /**
  * The tab row of the dock. The selected tab sits in a raised squircle that
@@ -36,30 +31,31 @@ export function BottomNav({ state, descriptors, navigation }: BottomTabBarProps)
   const { settings } = useSettingsContext();
   const [width, setWidth] = useState(0);
   const count = state.routes.length;
-  const x = useSharedValue(0);
-  const placed = useSharedValue(false);
-
-  useEffect(() => {
-    if (width === 0) return;
-    const target = dockSliderX(state.index, width, count);
-    // The first placement jumps; later ones slide.
-    x.value = placed.value ? withTiming(target, SLIDE) : target;
-    placed.value = true;
-  }, [state.index, width, count, x, placed]);
-
-  const sliderStyle = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  const reduceMotion = useReducedMotion();
 
   return (
     <View
       role="tablist"
-      className={cn('flex-row', settings.showLabels ? 'h-16' : 'h-14')}
-      style={{ padding: DOCK_TAB_INSET }}
+      className="flex-row"
+      style={{ height: dockTabsHeight(settings.showLabels), padding: DOCK_TAB_INSET }}
       onLayout={e => setWidth(e.nativeEvent.layout.width)}
     >
       {width > 0 && (
         <Animated.View
+          testID="dock-slider"
           pointerEvents="none"
-          style={[styles.slider, { width: dockTabWidth(width, count) }, sliderStyle]}
+          // The place is React's and only the way there is animated, so the
+          // squircle cannot stay behind on another tab.
+          style={[
+            styles.slider,
+            {
+              width: dockTabWidth(width, count),
+              transform: [{ translateX: dockSliderX(state.index, width, count) }],
+              transitionProperty: 'transform',
+              transitionDuration: reduceMotion ? 0 : SLIDE_MS,
+              transitionTimingFunction: SLIDE_EASING,
+            },
+          ]}
         />
       )}
       {state.routes.map((route, index) => {
