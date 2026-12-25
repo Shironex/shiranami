@@ -164,6 +164,49 @@ describe('saving', () => {
     expect(mockNative.saves).toEqual([]);
   });
 
+  /** Holds every wait for a removal until the returned function is called. */
+  function holdRemovals() {
+    let release = () => {};
+    const held = new Promise<void>(resolve => (release = resolve));
+    const { settle } = useRemovalStore.getState();
+    useRemovalStore.setState({ settle: () => held });
+    return async () => {
+      release();
+      useRemovalStore.setState({ settle });
+    };
+  }
+
+  it('does not start a song cancelled while it waits for a removal', async () => {
+    const release = holdRemovals();
+    const tapped = store().save(VIDEO);
+    await store().cancel(VIDEO.id);
+    await release();
+    await tapped;
+    expect(mockNative.start).not.toHaveBeenCalled();
+    expect(store().saves).toEqual([]);
+  });
+
+  it('starts a song once when it is cancelled and saved again during that wait', async () => {
+    const release = holdRemovals();
+    const first = store().save(VIDEO);
+    await store().cancel(VIDEO.id);
+    const second = store().save(VIDEO);
+    await release();
+    await Promise.all([first, second]);
+    expect(mockNative.start).toHaveBeenCalledTimes(1);
+    expect(store().saves).toEqual([makeSave()]);
+  });
+
+  it('still starts a song when the queue is read again during that wait', async () => {
+    const release = holdRemovals();
+    const tapped = store().save(VIDEO);
+    // Another song's progress: the native list does not have this one yet.
+    await store().refresh(db);
+    await release();
+    await tapped;
+    expect(mockNative.start).toHaveBeenCalledTimes(1);
+  });
+
   it('clears failed songs and leaves the others', async () => {
     mockNative.saves = [
       makeSave({ state: 'failed', error: 'region' }),

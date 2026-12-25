@@ -52,6 +52,13 @@ async function collect(db: SQLiteDatabase, finished: YouTubeSave[]): Promise<voi
 let reading = false;
 let readAgain = false;
 
+/**
+ * The newest wish to save each song. A save waits before it starts, and a cancel
+ * or a later save takes its wish away. The list cannot tell this: reading the
+ * native queue drops a song that has not reached it yet.
+ */
+const wanted = new Map<string, symbol>();
+
 export const useYouTubeSaveStore = create<YouTubeSaveState>((set, get) => ({
   saves: [],
 
@@ -82,9 +89,12 @@ export const useYouTubeSaveStore = create<YouTubeSaveState>((set, get) => ({
     if (known && known.state !== 'failed') return;
     // Shown at once; the native queue's own answer follows.
     set({ saves: [...others, entry(video)] });
+    const wish = Symbol();
+    wanted.set(video.id, wish);
     try {
       // A removal that can still be undone would later delete the new row and file.
       await useRemovalStore.getState().settle(youtubeTrackId(video.id));
+      if (wanted.get(video.id) !== wish) return;
       await startSave(video);
     } catch (error) {
       const failed: YouTubeSave = {
@@ -97,6 +107,7 @@ export const useYouTubeSaveStore = create<YouTubeSaveState>((set, get) => ({
   },
 
   cancel: async videoId => {
+    wanted.delete(videoId);
     set(s => ({ saves: s.saves.filter(e => e.id !== videoId) }));
     await cancelSave(videoId);
   },
