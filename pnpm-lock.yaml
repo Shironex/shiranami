@@ -71,7 +71,7 @@ overrides:
   zod@>=4 <4.6.6: ^4.6.6
   effect@3: 3.22.5
 
-packageExtensionsChecksum: sha256-4CLLp1qoE5lCIEmnJT7+y49KrIKH00/NxaEPxHvoTa4=
+packageExtensionsChecksum: sha256-a4AILku9Wd2TiNkSiyDMnM9hOEaUklqL7GfnXRwhIiw=
 
 patchedDependencies:
   expo-audio@57.0.5:
@@ -213,7 +213,7 @@ importers:
         version: 1.66.0(@types/react@19.3.0)(react@19.3.1)
       motion:
         specifier: ^13.4.1
-        version: 13.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 13.4.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       postprocessing:
         specifier: 6.39.5
         version: 6.39.5(three@0.186.1)
@@ -510,13 +510,13 @@ importers:
     dependencies:
       '@dnd-kit/core':
         specifier: ^6.3.1
-        version: 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 6.3.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@dnd-kit/sortable':
         specifier: ^10.0.0
-        version: 10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+        version: 10.0.0(@dnd-kit/core@6.3.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)
       '@dnd-kit/utilities':
         specifier: ^3.2.2
-        version: 3.2.2(react@19.3.1)
+        version: 3.2.2(@types/react@19.3.0)(react@19.3.1)
       '@radix-ui/react-checkbox':
         specifier: ^1.4.1
         version: 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -543,7 +543,7 @@ importers:
         version: 1.4.1(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@sentry/react':
         specifier: 10.78.0
-        version: 10.78.0(react@19.3.1)
+        version: 10.78.0(@types/react@19.3.0)(react@19.3.1)
       '@shiranami/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -576,7 +576,7 @@ importers:
         version: 1.66.0(@types/react@19.3.0)(react@19.3.1)
       motion:
         specifier: ^13.4.1
-        version: 13.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 13.4.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       radio-browser-api:
         specifier: ^6.0.3
         version: 6.0.3
@@ -588,7 +588,7 @@ importers:
         version: 19.3.1(react@19.3.1)
       react-i18next:
         specifier: ^17.0.15
-        version: 17.0.15(i18next@26.4.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
+        version: 17.0.15(@types/react@19.3.0)(i18next@26.4.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3)
       react-window:
         specifier: ^2.5.3
         version: 2.5.3(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -1546,19 +1546,31 @@ packages:
   '@dnd-kit/core@6.3.1':
     resolution: {integrity: sha512-xkGBRQQab4RLwgXxoqETICr6S5JlogafbhNsidmrkVv2YRs5MLwpjoF2qpiGjQt8S9AoxtIV603s0GIUpY5eYQ==}
     peerDependencies:
+      '@types/react': '*'
       react: ^19.2.6
       react-dom: ^19.2.6
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@dnd-kit/sortable@10.0.0':
     resolution: {integrity: sha512-+xqhmIIzvAYMGfBYYnbKuNicfSsk4RksY2XdmJhT+HAC01nix6fHCztU68jooFiMUB01Ky3F0FyOvhG/BZrWkg==}
     peerDependencies:
       '@dnd-kit/core': ^6.3.0
+      '@types/react': '*'
       react: ^19.2.6
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@dnd-kit/utilities@3.2.2':
     resolution: {integrity: sha512-+MKAJEOfaBe5SmV6t34p80MMKhjvUz0vRrvVJbPT0WElzaOJ/1xs+D+KDv+tD/NE5ujfrChEcshd4fLn0wpiqg==}
     peerDependencies:
+      '@types/react': '*'
       react: ^19.2.6
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@egjs/hammerjs@2.0.17':
     resolution: {integrity: sha512-XQsZgjm2EcVUiZQf11UBJQfmZeEmOW8DpI1gsFeln6w0ae0ii4dMQEQ0kjl6DspdWX1aGY1/loyXnP0JS06e/A==}
@@ -4277,7 +4289,11 @@ packages:
     resolution: {integrity: sha512-FJGxL7YSWFnxswrmm/Du0O9tgLoU1H0Bjs2DOgu2vYhn259eD0q11ARRAa653ExuwxQlMvNZhTqfTdLV9K0nqw==}
     engines: {node: '>=18'}
     peerDependencies:
+      '@types/react': '*'
       react: ^19.2.6
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   '@sentry/replay-canvas@10.78.0':
     resolution: {integrity: sha512-opwqU4kZFKxIaOcpHy237bvNzcc4wSGYOv76al7iwktHlnw7h1ggf048bHF9pIPOGxMEA9N/X+vHar6z8nCAtw==}
@@ -6257,8 +6273,12 @@ packages:
   cmdk@1.1.1:
     resolution: {integrity: sha512-Vsv7kFaXm+ptHDMZ7izaRsP70GgrW9NBNGswt9OZaVBLlE0SNpDq8eu/VGXyF9r7M0azK3Wy7OlYXsuyYLFzHg==}
     peerDependencies:
+      '@types/react': '*'
       react: ^19.2.6
       react-dom: ^19.2.6
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
 
   co@4.6.0:
     resolution: {integrity: sha512-QVb0dM5HvG+uaxitm8wONl7jltx8dqhfU33DcqtOZcLSVIKSDDLDi7+0LbAKiyI8hD9u42m2YxXSkMGWThaecQ==}
@@ -7639,9 +7659,12 @@ packages:
   framer-motion@13.4.1:
     resolution: {integrity: sha512-6DsbU4hsNsokXkwSp3ezdMWMiv5yWzCcdjFgakkeUC6FVIK01Py8ToSzsXvBw8cYA5hff/oXFvZFU7ltbVyUYA==}
     peerDependencies:
+      '@types/react': '*'
       react: ^19.2.6
       react-dom: ^19.2.6
     peerDependenciesMeta:
+      '@types/react':
+        optional: true
       react:
         optional: true
       react-dom:
@@ -9277,9 +9300,12 @@ packages:
   motion@13.4.1:
     resolution: {integrity: sha512-9YjJ918QN6/4VSigEoqJysNPh33uTruTLbrBdGDI7pM6WTWU4kTPKzmEqJ4bXzLGYyDyZ5ubWX2tv2uTuFQugg==}
     peerDependencies:
+      '@types/react': '*'
       react: ^19.2.6
       react-dom: ^19.2.6
     peerDependenciesMeta:
+      '@types/react':
+        optional: true
       react:
         optional: true
       react-dom:
@@ -10133,12 +10159,15 @@ packages:
   react-i18next@17.0.15:
     resolution: {integrity: sha512-7uYpx/oBkesLto7cOzOmfITlUBaXHCAcFahmgETMfWr8nbbWRRnVGvz8wsH/xpbNcyoH+NpCcnOQEqWPMO6/hw==}
     peerDependencies:
+      '@types/react': '*'
       i18next: '>= 26.2.0'
       react: ^19.2.6
       react-dom: '*'
       react-native: '*'
       typescript: ^5 || ^6 || ^7
     peerDependenciesMeta:
+      '@types/react':
+        optional: true
       react-dom:
         optional: true
       react-native:
@@ -13262,25 +13291,31 @@ snapshots:
       react: 19.3.1
       tslib: 2.8.1
 
-  '@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@dnd-kit/core@6.3.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       '@dnd-kit/accessibility': 3.1.1(react@19.3.1)
-      '@dnd-kit/utilities': 3.2.2(react@19.3.1)
+      '@dnd-kit/utilities': 3.2.2(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       tslib: 2.8.1
+    optionalDependencies:
+      '@types/react': 19.3.0
 
-  '@dnd-kit/sortable@10.0.0(@dnd-kit/core@6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)':
+  '@dnd-kit/sortable@10.0.0(@dnd-kit/core@6.3.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(@types/react@19.3.0)(react@19.3.1)':
     dependencies:
-      '@dnd-kit/core': 6.3.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@dnd-kit/utilities': 3.2.2(react@19.3.1)
+      '@dnd-kit/core': 6.3.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@dnd-kit/utilities': 3.2.2(@types/react@19.3.0)(react@19.3.1)
       react: 19.3.1
       tslib: 2.8.1
+    optionalDependencies:
+      '@types/react': 19.3.0
 
-  '@dnd-kit/utilities@3.2.2(react@19.3.1)':
+  '@dnd-kit/utilities@3.2.2(@types/react@19.3.0)(react@19.3.1)':
     dependencies:
       react: 19.3.1
       tslib: 2.8.1
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   '@egjs/hammerjs@2.0.17':
     dependencies:
@@ -16259,12 +16294,14 @@ snapshots:
     dependencies:
       '@sentry/core': 10.78.0
 
-  '@sentry/react@10.78.0(react@19.3.1)':
+  '@sentry/react@10.78.0(@types/react@19.3.0)(react@19.3.1)':
     dependencies:
       '@sentry/browser': 10.78.0
       '@sentry/conventions': 0.16.0
       '@sentry/core': 10.78.0
       react: 19.3.1
+    optionalDependencies:
+      '@types/react': 19.3.0
 
   '@sentry/replay-canvas@10.78.0':
     dependencies:
@@ -18826,8 +18863,9 @@ snapshots:
       '@radix-ui/react-primitive': 2.1.4(@types/react-dom@19.3.0(@types/react@19.3.0))(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@types/react': 19.3.0
     transitivePeerDependencies:
-      - '@types/react'
       - '@types/react-dom'
 
   co@4.6.0: {}
@@ -20408,12 +20446,13 @@ snapshots:
 
   form-data-encoder@4.1.0: {}
 
-  framer-motion@13.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  framer-motion@13.4.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       motion-dom: 13.4.1
       motion-utils: 13.3.0
       tslib: 2.8.1
     optionalDependencies:
+      '@types/react': 19.3.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -22458,11 +22497,12 @@ snapshots:
 
   motion-utils@13.3.0: {}
 
-  motion@13.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  motion@13.4.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
-      framer-motion: 13.4.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      framer-motion: 13.4.1(@types/react@19.3.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       tslib: 2.8.1
     optionalDependencies:
+      '@types/react': 19.3.0
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
 
@@ -23388,7 +23428,7 @@ snapshots:
     dependencies:
       react: 19.2.3
 
-  react-i18next@17.0.15(i18next@26.4.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3):
+  react-i18next@17.0.15(@types/react@19.3.0)(i18next@26.4.2(typescript@6.0.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@6.0.3):
     dependencies:
       '@babel/runtime': 7.29.7
       html-parse-stringify: 4.0.1
@@ -23396,6 +23436,7 @@ snapshots:
       react: 19.3.1
       use-sync-external-store: 1.7.0(react@19.3.1)
     optionalDependencies:
+      '@types/react': 19.3.0
       react-dom: 19.3.1(react@19.3.1)
       typescript: 6.0.3
 
