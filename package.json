@@ -58,6 +58,7 @@
     "@noctcore/eslint-plugin-contracts": "^1.2.1",
     "@noctcore/eslint-plugin-react": "^1.2.0",
     "@noctcore/showcase-kit": "0.1.1",
+    "@types/react": "^19.3.0",
     "@vitest/coverage-v8": "^4.1.12",
     "eslint": "^10.11.0",
     "eslint-config-prettier": "^10.1.8",
