@@ -19,6 +19,8 @@ export interface LyricsSong {
 }
 
 const LRCLIB_BASE = 'https://lrclib.net/api';
+/** Seconds. lrclib refuses an exact lookup with a longer duration. */
+const LRCLIB_MAX_DURATION = 3600;
 
 export const NO_LYRICS: LyricsResult = { synced: null, plain: null };
 
@@ -74,11 +76,12 @@ async function fetchFromLrclib({ title, artist, album, duration }: LyricsSong): 
     artist_name: artist,
   });
   if (album && album !== 'Unknown Album') params.set('album_name', album);
-  if (duration && duration > 0) params.set('duration', String(Math.round(duration)));
+  const seconds = Math.round(duration ?? 0);
+  if (seconds > 0 && seconds <= LRCLIB_MAX_DURATION) params.set('duration', String(seconds));
 
   const res = await fetch(`${LRCLIB_BASE}/get?${params}`);
   if (res.ok) return { lyrics: toResult((await res.json()) as LrclibRecord), exactAsked: true };
-  const exactAsked = res.status !== 429 && res.status < 500;
+  const exactAsked = res.status === 404;
 
   // Try search fallback
   const searchRes = await fetch(
@@ -87,7 +90,7 @@ async function fetchFromLrclib({ title, artist, album, duration }: LyricsSong): 
   if (!searchRes.ok) throw new Error(`lrclib search failed: ${searchRes.status}`);
   const results = (await searchRes.json()) as LrclibRecord[];
   if (!Array.isArray(results)) throw new Error('lrclib search sent no list');
-  // The exact lookup may have the song when it was only too busy to say.
+  // The exact lookup may have the song when it was too busy or refused to say.
   if (results.length === 0 && !exactAsked) {
     throw new Error(`lrclib lookup failed: ${res.status}`);
   }
@@ -113,7 +116,9 @@ async function store(db: SQLiteDatabase, key: string, lyrics: LyricsResult): Pro
 
 const cache = new Map<string, LyricsResult>();
 const listeners = new Set<() => void>();
-/** Goes up on each refetch of a song, so an older lookup cannot overwrite it. */
+/** Numbers the refetches in the order they were asked for. */
+let lastRefetch = 0;
+/** The newest refetch that answered, by song, so an older lookup cannot overwrite it. */
 const refetches = new Map<string, number>();
 
 function remember(key: string, lyrics: LyricsResult): void {
@@ -153,6 +158,7 @@ export type RefetchOutcome = 'found' | 'none' | 'failed';
 export async function refetchLyrics(db: SQLiteDatabase, song: LyricsSong): Promise<RefetchOutcome> {
   const key = lyricsKey(song.title, song.artist);
   if (!key) return 'none';
+  const turn = ++lastRefetch;
   let lyrics: LyricsResult;
   try {
     const answer = await fetchFromLrclib(song);
@@ -161,8 +167,10 @@ export async function refetchLyrics(db: SQLiteDatabase, song: LyricsSong): Promi
   } catch {
     return 'failed';
   }
-  refetches.set(key, (refetches.get(key) ?? 0) + 1);
-  remember(key, lyrics);
-  await store(db, key, lyrics).catch(() => undefined);
+  if (turn > (refetches.get(key) ?? 0)) {
+    refetches.set(key, turn);
+    remember(key, lyrics);
+    await store(db, key, lyrics).catch(() => undefined);
+  }
   return lyrics.synced || lyrics.plain ? 'found' : 'none';
 }

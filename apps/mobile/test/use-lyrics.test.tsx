@@ -8,6 +8,7 @@ jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 
 interface Pending {
   resolve: (body: unknown) => void;
+  reject: () => void;
 }
 
 const pending: Pending[] = [];
@@ -18,8 +19,11 @@ beforeEach(async () => {
   pending.length = 0;
   globalThis.fetch = jest.fn(
     () =>
-      new Promise(resolve => {
-        pending.push({ resolve: body => resolve({ ok: true, json: () => Promise.resolve(body) }) });
+      new Promise((resolve, reject) => {
+        pending.push({
+          resolve: body => resolve({ ok: true, json: () => Promise.resolve(body) }),
+          reject: () => reject(new TypeError('Network request failed')),
+        });
       })
   ) as unknown as typeof fetch;
 });
@@ -69,6 +73,22 @@ describe('useLyrics', () => {
     await act(async () => pending[1].resolve({ plainLyrics: 'second answer' }));
     expect(result.current.loading).toBe(false);
     expect(result.current.lyrics.plain).toBe('second answer');
+  });
+
+  it('counts as loading again on the way back to a song that failed', async () => {
+    const { result, rerender } = await renderHook(
+      ({ title }: { title: string }) => useLyrics(title, 'Artist'),
+      { initialProps: { title: 'Known song' } }
+    );
+    await act(async () => pending[0].resolve({ plainLyrics: 'known words' }));
+    await rerender({ title: 'Failed song' });
+    await act(async () => pending[1].reject());
+    expect(result.current.loading).toBe(false);
+
+    await rerender({ title: 'Known song' });
+    expect(result.current.lyrics.plain).toBe('known words');
+    await rerender({ title: 'Failed song' });
+    expect(result.current.loading).toBe(true);
   });
 
   it('drops a late result for a song already left', async () => {
