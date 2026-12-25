@@ -2,6 +2,8 @@ package expo.modules.youtubeaudio
 
 import java.net.HttpURLConnection
 import java.net.InetAddress
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URL
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -40,6 +42,27 @@ class StreamServerTest {
     val answer = get(server.open(id), "bytes=10-19")
     assertArrayEquals(host.data.copyOfRange(10, 20), answer.inputStream.readBytes())
   }
+
+  @Test
+  fun closesConnectionsAboveItsLimitAndGoesOnServing() {
+    val url = server.open(id)
+    val before = streamThreads()
+    val idle = List(60) { Socket("127.0.0.1", URL(url).port).apply { soTimeout = 500 } }
+    try {
+      // A served one waits for a request, so reading from it times out; the others are closed.
+      val closed = idle.count { runCatching { it.getInputStream().read() }.fold({ end -> end == -1 }, { e -> e !is SocketTimeoutException }) }
+      assertEquals(60 - 16, closed)
+      assertTrue(streamThreads() - before <= 17)
+    } finally {
+      idle.forEach { it.close() }
+    }
+    val end = System.nanoTime() + 5_000_000_000
+    while (runCatching { get(url).inputStream.readBytes().size }.getOrNull() != host.data.size) {
+      assertTrue("no answer after the others left", System.nanoTime() < end)
+    }
+  }
+
+  private fun streamThreads() = Thread.getAllStackTraces().keys.count { it.name == "youtube-stream" }
 
   @Test
   fun refusesAPlacePastTheEnd() {

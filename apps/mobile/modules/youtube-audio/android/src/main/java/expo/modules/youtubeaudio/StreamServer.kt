@@ -8,7 +8,10 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.security.SecureRandom
-import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Lets the player stream a video without saving it. The player only takes a
@@ -28,7 +31,13 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
   }
 
   private val secret = ByteArray(16).also { SecureRandom().nextBytes(it) }.joinToString("") { "%02x".format(it) }
-  private val threads = Executors.newCachedThreadPool { Thread(it, "youtube-stream").apply { isDaemon = true } }
+  /**
+   * One thread per connection and one that accepts them. Any app on the phone
+   * can connect, and the secret is only known after reading, so there is a limit.
+   */
+  private val threads = ThreadPoolExecutor(0, MAX_CONNECTIONS + 1, 60, TimeUnit.SECONDS, SynchronousQueue()) {
+    Thread(it, "youtube-stream").apply { isDaemon = true }
+  }
   private var socket: ServerSocket? = null
 
   /** The last few videos, so a seek or a replay keeps its link. */
@@ -56,12 +65,21 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
     socket = server
     threads.execute {
       try {
-        while (true) server.accept().let { client -> threads.execute { client.use(::serve) } }
+        while (true) hand(server.accept())
       } catch (_: IOException) {
         server.close()
       }
     }
     return server.localPort
+  }
+
+  private fun hand(client: Socket) {
+    try {
+      threads.execute { client.use(::serve) }
+    } catch (_: RejectedExecutionException) {
+      // Too many at once. Closed right away rather than left waiting; the player asks again.
+      runCatching { client.close() }
+    }
   }
 
   private fun serve(client: Socket) {
@@ -132,9 +150,11 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
   private fun readRequest(client: Socket): Request? {
     val input = client.getInputStream().buffered()
     val head = StringBuilder()
+    // The socket's own limit starts over with every byte, so a slow sender could keep its place.
+    val until = System.nanoTime() + REQUEST_TIMEOUT_MS * 1_000_000L
     while (!head.endsWith("\r\n\r\n")) {
       val next = input.read()
-      if (next < 0 || head.length > MAX_HEAD_CHARS) return null
+      if (next < 0 || head.length > MAX_HEAD_CHARS || System.nanoTime() > until) return null
       head.append(next.toChar())
     }
     val lines = head.lines()
@@ -150,6 +170,8 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
 
   private companion object {
     const val KEPT_SOURCES = 4
+    /** The player has one or two open, a few more while it seeks. */
+    const val MAX_CONNECTIONS = 16
     /** About 15 seconds of audio: enough to start, quick to get. */
     const val START_BYTES = 256L * 1024
     /** About a minute of audio. */
