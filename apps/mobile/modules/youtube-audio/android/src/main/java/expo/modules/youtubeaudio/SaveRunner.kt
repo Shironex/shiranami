@@ -241,8 +241,9 @@ internal class SaveRunner(
   /** Parts of songs that are no longer in line, such as one cancelled as the process died. */
   private fun removeStrayParts() {
     tracks.listFiles().orEmpty().forEach { file ->
-      val id = PART_NAME.matchEntire(file.name)?.groupValues?.get(1) ?: return@forEach
-      if (list.find(id)?.pending != true) file.delete()
+      val (id, extension) = PART_NAME.matchEntire(file.name)?.destructured ?: return@forEach
+      // Release 0.2.0 put the extension in the name, and nothing goes on with those.
+      if (extension.isNotEmpty() || list.find(id)?.pending != true) file.delete()
     }
   }
 
@@ -252,6 +253,6 @@ internal class SaveRunner(
     /** Never fill the phone to the last byte. */
     const val SPARE_BYTES = 50L * 1024 * 1024
     private val FOR_ALL = setOf("bot_check", "rate_limited")
-    private val PART_NAME = Regex("yt-([A-Za-z0-9_-]{11})\\.part")
+    private val PART_NAME = Regex("yt-([A-Za-z0-9_-]{11})(\\.[a-z0-9]{1,5})?\\.part")
   }
 }

@@ -369,6 +369,16 @@ class SaveRunnerTest {
   }
 
   @Test
+  fun removesPartsOfRelease020EvenOfASongInLine() {
+    add(a)
+    tracks.mkdirs()
+    val old = listOf("yt-$a.m4a.part", "yt-$b.m4a.part", "yt-$c.webm.part")
+    (old + "desktop-$c.mp3.part").forEach { File(tracks, it).writeText("x") }
+    assertTrue(runner.run(Stop()))
+    assertEquals(listOf("desktop-$c.mp3.part", "yt-$a.m4a"), files())
+  }
+
+  @Test
   fun aDamagedListCountsAsEmpty() {
     for (text in listOf("", "{", "[{}]", """[{"id":"$a","state":"NO"}]""")) {
       listFile.writeText(text)
