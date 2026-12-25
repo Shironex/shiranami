@@ -1,13 +1,12 @@
 import { useCallback, useEffect } from 'react';
 import { useSQLiteContext } from 'expo-sqlite';
-import { loadLibrary } from '@/lib/library';
 import { withLibraryLock } from '@/lib/library-scan';
 import { SyncClient, asSyncError, findHost } from '@/lib/sync-client';
 import { partialFile, saveArt, secureSecrets, syncFetch } from '@/lib/sync-files';
 import { forgetPeer, loadPeer, savePeerDetails } from '@/lib/sync-peer';
 import { runSync } from '@/lib/sync-run';
-import { usePlayerStore } from '@/stores/usePlayerStore';
 import { usePlaylistStore } from '@/stores/usePlaylistStore';
+import { reloadLibrary } from '@/stores/useRemovalStore';
 import { useSyncStore } from '@/stores/useSyncStore';
 
 /** Songs between library reloads while a pull runs, so new ones show up as it goes. */
@@ -22,7 +21,6 @@ let loading: Promise<void> | null = null;
  */
 export function useDesktopSync() {
   const db = useSQLiteContext();
-  const setLibrary = usePlayerStore(s => s.setLibrary);
   const loaded = useSyncStore(s => s.loaded);
   const peer = useSyncStore(s => s.peer);
   const running = useSyncStore(s => s.running);
@@ -41,9 +39,9 @@ export function useDesktopSync() {
   }, [db]);
 
   const refreshLibrary = useCallback(async () => {
-    setLibrary(await loadLibrary(db));
+    await reloadLibrary(db);
     await usePlaylistStore.getState().load(db);
-  }, [db, setLibrary]);
+  }, [db]);
 
   const syncNow = useCallback(async () => {
     const store = useSyncStore.getState();

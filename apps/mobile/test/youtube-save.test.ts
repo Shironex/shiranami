@@ -1,6 +1,7 @@
 import { migrateDbIfNeeded } from '@/lib/db';
 import { loadLibrary } from '@/lib/library';
 import { usePlayerStore } from '@/stores/usePlayerStore';
+import { useRemovalStore } from '@/stores/useRemovalStore';
 import { useYouTubeSaveStore } from '@/stores/useYouTubeSaveStore';
 import type { YouTubeSave } from '@/modules/youtube-audio';
 import { openTestDb } from './support/sqlite';
@@ -24,6 +25,15 @@ jest.mock('@/modules/youtube-audio', () => ({
   }),
 }));
 
+const mockDeleteFile = jest.fn();
+
+jest.mock('@/lib/track-files', () => ({
+  appFileDeleter: () => ({
+    tracksDirUri: 'file:///data/user/0/app/files/tracks/',
+    deleteFile: (uri: string) => mockDeleteFile(uri),
+  }),
+}));
+
 let db: ReturnType<typeof openTestDb>;
 const store = () => useYouTubeSaveStore.getState();
 
@@ -31,7 +41,8 @@ beforeEach(async () => {
   db = openTestDb();
   await migrateDbIfNeeded(db);
   mockNative.saves = [];
-  mockNative.start.mockResolvedValue(undefined);
+  mockNative.start.mockReset().mockResolvedValue(undefined);
+  mockDeleteFile.mockReset();
   useYouTubeSaveStore.setState({ saves: [] });
   usePlayerStore.setState({ library: [] });
 });
@@ -112,6 +123,16 @@ describe('saving', () => {
 
     await store().save(VIDEO);
     expect(store().saves).toEqual([makeSave()]);
+  });
+
+  it('does not bring back another song whose removal can still be undone', async () => {
+    mockNative.saves = [finishedSave()];
+    await store().refresh(db);
+    useRemovalStore.getState().remove(db, usePlayerStore.getState().library);
+    mockNative.saves = [finishedSave({ id: 'bbbbbbbbbbb', file: '/tracks/yt-bbbbbbbbbbb.m4a' })];
+    await store().refresh(db);
+    expect(usePlayerStore.getState().library.map(t => t.id)).toEqual(['yt-bbbbbbbbbbb']);
+    await useRemovalStore.getState().commit();
   });
 
   it('drops a cancelled song at once', async () => {

@@ -1,6 +1,5 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { create } from 'zustand';
-import { loadLibrary } from '@/lib/library';
 import { withLibraryLock } from '@/lib/library-scan';
 import { addSavedTrack } from '@/lib/youtube-save';
 import {
@@ -12,7 +11,7 @@ import {
   type YouTubeSave,
   type YouTubeVideo,
 } from '@/modules/youtube-audio';
-import { usePlayerStore } from '@/stores/usePlayerStore';
+import { reloadLibrary } from '@/stores/useRemovalStore';
 
 interface YouTubeSaveState {
   /** The native save queue as last read, oldest first. Finished songs are not in it. */
@@ -46,7 +45,7 @@ async function collect(db: SQLiteDatabase, finished: YouTubeSave[]): Promise<voi
       // Tried again with the next change, or when the app starts.
     }
   }
-  if (added > 0) usePlayerStore.getState().setLibrary(await loadLibrary(db));
+  if (added > 0) await reloadLibrary(db);
 }
 
 /** Changes arrive faster than they are read; one more read after the running one catches up. */

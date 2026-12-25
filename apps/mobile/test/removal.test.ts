@@ -7,7 +7,7 @@ import {
   type Track,
 } from '@/stores/usePlayerStore';
 import { usePlaylistStore } from '@/stores/usePlaylistStore';
-import { UNDO_WINDOW_MS, useRemovalStore } from '@/stores/useRemovalStore';
+import { UNDO_WINDOW_MS, reloadLibrary, useRemovalStore } from '@/stores/useRemovalStore';
 
 const TRACKS_DIR = 'file:///data/user/0/app/files/tracks/';
 const mockDeleteFile = jest.fn();
@@ -229,6 +229,62 @@ describe('removing tracks with undo', () => {
 
     expect(db.tables.get('tracks')).toEqual(['b', 'c', 'd']);
     expect(useRemovalStore.getState().pending?.tracks.map(t => t.id)).toEqual(['c']);
+  });
+
+  describe('a library reload meanwhile', () => {
+    const reload = () => reloadLibrary(db as unknown as SQLiteDatabase);
+    const shown = () => ids(player().library);
+
+    /** Makes the next read answer with the rows of now, but only when it is let go. */
+    function slowRead() {
+      let release = () => {};
+      const read = db.getAllAsync.getMockImplementation()!;
+      db.getAllAsync.mockImplementationOnce(async () => {
+        const rows = await read();
+        await new Promise<void>(resolve => (release = resolve));
+        return rows;
+      });
+      return () => release();
+    }
+
+    it('leaves out a song that can still be brought back', async () => {
+      remove(b);
+      await reload();
+      expect(shown()).toEqual(['a', 'c', 'd']);
+      await useRemovalStore.getState().commit();
+      expect(shown()).toEqual(['a', 'c', 'd']);
+    });
+
+    it('leaves out the second of two removals once the first is written', async () => {
+      remove(a);
+      remove(c);
+      await jest.advanceTimersByTimeAsync(0);
+      await reload();
+      expect(shown()).toEqual(['b', 'd']);
+      expect(usePlaylistStore.getState().hiddenTrackIds).toEqual(['c']);
+    });
+
+    it('leaves out a song that was deleted while the library was read', async () => {
+      remove(b);
+      const release = slowRead();
+      const reloading = reload();
+      await jest.advanceTimersByTimeAsync(0);
+      await useRemovalStore.getState().commit();
+      release();
+      await reloading;
+      expect(shown()).toEqual(['a', 'c', 'd']);
+    });
+
+    it('shows a song that was brought back while the library was read', async () => {
+      remove(b);
+      const release = slowRead();
+      const reloading = reload();
+      await jest.advanceTimersByTimeAsync(0);
+      await useRemovalStore.getState().undo();
+      release();
+      await reloading;
+      expect(shown()).toEqual(['a', 'b', 'c', 'd']);
+    });
   });
 
   describe('the queue', () => {
