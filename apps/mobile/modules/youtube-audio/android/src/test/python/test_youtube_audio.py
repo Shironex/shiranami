@@ -239,6 +239,14 @@ class Update(WithFakes):
                 start.write_text(works)
                 self.assertEqual(self.restart(), NEWER)
 
+    def test_says_which_one_is_loaded_and_nothing_before_that(self):
+        self.install(NEWER)
+        ya._forget()
+        self.assertEqual(self.ask('loaded_version'), {'ok': True, 'version': None})
+        pathlib.Path(self.files, 'yt-dlp', NEWER, 'yt_dlp', '__init__.py').write_text('raise MemoryError()')
+        self.using()
+        self.assertEqual(self.ask('loaded_version'), {'ok': True, 'version': BUNDLED})
+
     def test_passing_trouble_during_an_update_lets_it_be_fetched_again(self):
         broken = support.zipped(support.fake_files(NEWER, init='raise OSError(28, "No space left on device")'))
         answer, _ = self.install(NEWER, broken)

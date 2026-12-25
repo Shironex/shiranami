@@ -5,11 +5,12 @@ import { openTestDb } from './support/sqlite';
 
 let mockDb: ReturnType<typeof openTestDb>;
 const mockUpdate = jest.fn();
+const mockVersion = jest.fn();
 
 jest.mock('expo-sqlite', () => ({ useSQLiteContext: () => mockDb }));
 jest.mock('@/modules/youtube-audio', () => ({
   ...jest.requireActual('@/modules/youtube-audio'),
-  ytDlpVersion: async () => '2026.12.12',
+  ytDlpVersion: () => mockVersion(),
   updateYtDlp: () => mockUpdate(),
 }));
 
@@ -23,6 +24,7 @@ beforeEach(async () => {
   mockDb = openTestDb();
   await mockDb.execAsync('CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT)');
   mockUpdate.mockResolvedValue('2026.12.12');
+  mockVersion.mockResolvedValue('2026.12.12');
   restart();
 });
 
@@ -90,6 +92,17 @@ describe('settings row', () => {
 
     await waitFor(() => expect(screen.getByText('YouTube 2027.01.05')).toBeTruthy());
     expect(screen.getByText('Up to date, checked just now')).toBeTruthy();
+  });
+
+  it('asks again which version is in use each time it opens', async () => {
+    mockVersion.mockResolvedValueOnce('2027.01.05');
+    const first = await render(<YouTubeRow />);
+    await waitFor(() => expect(screen.getByText('YouTube 2027.01.05')).toBeTruthy());
+    await first.unmount();
+
+    // Python has started since, and that release did not load.
+    await render(<YouTubeRow />);
+    await waitFor(() => expect(screen.getByText('YouTube 2026.12.12')).toBeTruthy());
   });
 
   it('says when an update was refused and keeps the version', async () => {

@@ -23,6 +23,7 @@ internal object YtDlp {
     get() = Process.is64Bit() && Build.SUPPORTED_ABIS.first() == "arm64-v8a"
 
   private val worker = Executors.newSingleThreadExecutor { Thread(it, "yt-dlp") }
+  @Volatile
   private var module: PyObject? = null
 
   fun search(context: Context, query: String): JSONObject = ask(context, "search", query)
@@ -54,8 +55,15 @@ internal object YtDlp {
     )
   }
 
-  /** The version the next call uses, read without starting Python. Same rule as `_active` in Python. */
+  /**
+   * The version in use. Python says which one it loaded. Before that, the same
+   * rule as `_active` there gives the one it will try, without starting it.
+   */
   fun version(context: Context): String {
+    if (module != null) {
+      val loaded = ask(context, "loaded_version")
+      if (!loaded.isNull("version")) return loaded.getString("version")
+    }
     val folder = File(context.filesDir, "yt-dlp")
     val downloaded = runCatching { File(folder, "active").readText().trim() }.getOrNull()
     val newer = downloaded != null && isNewer(downloaded, BuildConfig.YT_DLP_VERSION)

@@ -62,10 +62,13 @@ export const useYtDlpStore = create<YtDlpState>((set, get) => ({
   failure: null,
 
   load: async db => {
-    if (get().version) return;
-    const checkedAt = await readTime(db, CHECK_KEY);
-    const failedAt = await readTime(db, FAILED_KEY);
-    set({ checkedAt, failedAt, version: await ytDlpVersion() });
+    if (!get().version) {
+      const checkedAt = await readTime(db, CHECK_KEY);
+      const failedAt = await readTime(db, FAILED_KEY);
+      set({ checkedAt, failedAt });
+    }
+    // Asked every time: only a started Python knows which release really loaded.
+    set({ version: await ytDlpVersion() });
   },
 
   check: async (db, { manual = false } = {}) => {

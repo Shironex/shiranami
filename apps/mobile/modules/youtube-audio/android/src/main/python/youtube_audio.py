@@ -186,6 +186,14 @@ def _yt_dlp():
         return _load(None)
 
 
+@_answer
+def loaded_version():
+    """The yt-dlp that is loaded, which after passing trouble is not the one
+    noted as active. None until something has needed it."""
+    loaded = sys.modules.get('yt_dlp')
+    return {'version': loaded.version.__version__ if loaded else None}
+
+
 def _cache_parsed_player():
     """Parsing YouTube's player script takes QuickJS seconds. yt-dlp can keep the
     parsed script on disk but has that switched off, since it never trims it."""
