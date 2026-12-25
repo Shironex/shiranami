@@ -44,6 +44,15 @@ class StreamServerTest {
   }
 
   @Test
+  fun answersARangeWithTheLargestPossibleEnd() {
+    val answer = get(server.open(id), "bytes=0-${Long.MAX_VALUE}")
+    assertEquals(206, answer.responseCode)
+    assertEquals("bytes 0-2999999/3000000", answer.getHeaderField("Content-Range"))
+    assertEquals(3_000_000, answer.contentLength)
+    assertArrayEquals(host.data, answer.inputStream.readBytes())
+  }
+
+  @Test
   fun closesConnectionsAboveItsLimitAndGoesOnServing() {
     val url = server.open(id)
     val before = streamThreads()

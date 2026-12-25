@@ -103,7 +103,8 @@ internal class StreamServer(private val newSource: (videoId: String) -> AudioSou
     val total = source.total
     val from = request.from
     if (from >= total) return out.head("416 Range Not Satisfiable", "Content-Range: bytes */$total")
-    val end = minOf(request.last?.plus(1) ?: total, total)
+    // The smaller one first: a last byte of Long.MAX_VALUE has no next.
+    val end = minOf(request.last ?: (total - 1), total - 1) + 1
     out.head(
       if (request.ranged) "206 Partial Content" else "200 OK",
       "Content-Type: ${TYPES[source.ext] ?: "audio/mpeg"}",
