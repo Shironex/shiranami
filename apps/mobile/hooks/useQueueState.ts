@@ -5,24 +5,36 @@ import { useLastPlayedStore } from '@/lib/last-played';
 import { loadQueue, queueCursor, queueLists, resolveQueue, saveQueue } from '@/lib/queue-state';
 import { usePlayerStore, type PlayerStore } from '@/stores/usePlayerStore';
 
+function snapshotLists(state: PlayerStore) {
+  const lists = queueLists(state);
+  return { lists, json: JSON.stringify(lists) };
+}
+
 /** Writes the queue whenever it really changes; position ticks do not count. */
 function keepQueueSaved(db: SQLiteDatabase, writeNow: boolean): () => void {
   let previous = usePlayerStore.getState();
-  let savedLists = writeNow ? '' : JSON.stringify(queueLists(previous));
+  let latest = snapshotLists(previous);
+  /** What the database holds, or null when that is not known. */
+  let storedJson = writeNow ? null : latest.json;
+  let failed = false;
   let writes = Promise.resolve();
 
   const write = (state: PlayerStore, listsMayDiffer: boolean) => {
     const cursor = queueCursor(state);
-    const lists = listsMayDiffer ? queueLists(state) : null;
-    const json = lists ? JSON.stringify(lists) : savedLists;
-    const changed = lists !== null && json !== savedLists;
-    savedLists = json;
-    // In order, so an older write never lands after a newer one.
+    if (listsMayDiffer) latest = snapshotLists(state);
+    const { lists, json } = latest;
+    failed = false;
+    // In order, so an older write never lands after a newer one. Whether the
+    // lists go along is decided when it runs: the write before may have failed.
     writes = writes
-      .then(() => saveQueue(db, cursor, changed ? lists : undefined))
+      .then(() => saveQueue(db, cursor, json === storedJson ? undefined : lists))
+      .then(() => {
+        storedJson = json;
+      })
       .catch(() => {
         // Write the lists again with the next change.
-        savedLists = '';
+        storedJson = null;
+        failed = true;
       });
   };
 
@@ -39,7 +51,7 @@ function keepQueueSaved(db: SQLiteDatabase, writeNow: boolean): () => void {
     if (before.currentTrack?.isLive && state.queue.length === 0) return;
     previous = state;
     const listsMayDiffer =
-      !savedLists ||
+      failed ||
       before.currentTrack?.isLive ||
       state.queue !== before.queue ||
       state.originalQueue !== before.originalQueue ||
