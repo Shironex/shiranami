@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { FastifyAdapter, type NestFastifyApplication } from '@nestjs/platform-fastify';
 import { AppModule } from './app.module';
@@ -91,6 +92,7 @@ describe('route limits', () => {
     }
     const refused = await send(method, url, from(VISITOR));
     expect(refused.statusCode).toBe(429);
+    expect(refused.json().message).toBe('Too many requests. Try again in a minute.');
     expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
 
     expect((await send(method, url, from(OTHER_VISITOR))).statusCode).toBe(allowed);
@@ -122,6 +124,7 @@ describe('who a request counts for', () => {
   });
 
   it('counts requests without one valid visitor address for the proxy itself', async () => {
+    const warn = vi.spyOn(Logger.prototype, 'warn');
     const unusable = [{}, from(''), from('nonsense'), from('198.51.100.1, 198.51.100.2')];
     const statuses = await createPastLimit(i => ({
       ...unusable[i % unusable.length],
@@ -129,6 +132,7 @@ describe('who a request counts for', () => {
     }));
     expect(statuses).toEqual(LIMITED);
     expect(await createShare(from(VISITOR))).toBe(201);
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('counts an ipv6 visitor by /64', async () => {

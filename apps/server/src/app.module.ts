@@ -28,6 +28,8 @@ const isDev = process.env.NODE_ENV !== 'production';
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60000, limit: 100 }],
+      // The desktop app shows this text as it is.
+      errorMessage: 'Too many requests. Try again in a minute.',
       getTracker: req => visitorKey(req as FastifyRequest),
     }),
     PrismaModule,

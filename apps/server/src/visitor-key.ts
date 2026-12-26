@@ -1,8 +1,14 @@
 import { BlockList, isIP } from 'node:net';
+import { Logger } from '@nestjs/common';
 import { normalizeIp } from '@nestjs/throttler';
 import type { FastifyRequest } from 'fastify';
 
-// The reverse proxy reaches this container over a private Docker network.
+const logger = new Logger('RateLimit');
+let warned = false;
+
+// The reverse proxy reaches this container over a private Docker network. Any
+// private peer is believed, so the tunnel must stay the only way in: never
+// publish the container's port.
 const trustedProxies = new BlockList();
 trustedProxies.addSubnet('10.0.0.0', 8, 'ipv4');
 trustedProxies.addSubnet('172.16.0.0', 12, 'ipv4');
@@ -25,6 +31,12 @@ function isTrustedProxy(address: string): boolean {
 export function visitorKey(request: Pick<FastifyRequest, 'headers' | 'socket'>): string {
   const peer = request.socket.remoteAddress ?? '';
   const visitor = request.headers['cf-connecting-ip'];
-  const believed = typeof visitor === 'string' && isIP(visitor) !== 0 && isTrustedProxy(peer);
-  return normalizeIp(believed ? visitor : peer);
+  if (!isTrustedProxy(peer)) return normalizeIp(peer);
+  if (typeof visitor === 'string' && isIP(visitor) !== 0) return normalizeIp(visitor);
+
+  if (!warned) {
+    warned = true;
+    logger.warn('The proxy sent no usable cf-connecting-ip, so its visitors share one rate limit');
+  }
+  return normalizeIp(peer);
 }
