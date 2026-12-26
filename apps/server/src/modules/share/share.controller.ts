@@ -7,13 +7,15 @@ import {
   Res,
   BadRequestException,
   Header,
+  UseGuards,
 } from '@nestjs/common';
 import type { FastifyReply } from 'fastify';
-import { Throttle } from '@nestjs/throttler';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { ShareService } from './share.service';
 import { createShareSchema, type TrackPayload, type PlaylistPayload } from '@shiranami/contracts';
 
 @Controller()
+@UseGuards(ThrottlerGuard)
 export class ShareController {
   constructor(private readonly shareService: ShareService) {}
 
