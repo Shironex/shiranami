@@ -104,7 +104,7 @@ You need:
 pnpm --filter @shiranami/mobile test:e2e --apk path/to/Shiranami.apk
 ```
 
-**The run uninstalls the app first, which deletes its library, playlists and settings.** So it only picks an emulator on its own. To run on a phone you have to name it with `--device <serial>`.
+**The run uninstalls the app first, which deletes its library, playlists and settings.** So it only picks an emulator on its own. To run on a phone you have to name it with `--device <serial>`. Run one suite per device at a time, or the second one uninstalls the app under the first.
 
 Other options: `--flow <name>` (repeatable) runs only those flows, and `--out <dir>` sets where Maestro writes its logs and failure screenshots (a temporary directory by default, printed at the start). The exit code is non-zero if a flow failed. No flow is retried.
 
