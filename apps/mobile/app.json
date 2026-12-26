@@ -67,6 +67,7 @@
       ],
       "expo-sqlite",
       "./plugins/with-gradle-memory",
+      "./plugins/with-chaquopy",
       [
         "expo-quick-actions",
         {
@@ -116,7 +117,8 @@
           "android": {
             "enableMinifyInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "usesCleartextTraffic": true
+            "usesCleartextTraffic": true,
+            "useLegacyPackaging": true
           }
         }
       ]

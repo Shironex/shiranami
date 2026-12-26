@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { searchYouTube, suggestYouTube } from '@/lib/api';
 import type { SearchResult } from '@/lib/types';
 import { searchErrorLine } from '@/lib/youtube-copy';
+import { suggestSearches } from '@/lib/youtube-suggest';
+import { searchVideos, youtubeFailure } from '@/modules/youtube-audio';
 
 export function useYouTubeSearch() {
   const [query, setQuery] = useState('');
@@ -25,7 +26,7 @@ export function useYouTubeSearch() {
 
     suggestTimer.current = setTimeout(async () => {
       try {
-        setSuggestions(await suggestYouTube(query.trim()));
+        setSuggestions(await suggestSearches(query.trim()));
       } catch {
         // Suggestions are optional; a search shows the real error.
       }
@@ -48,12 +49,12 @@ export function useYouTubeSearch() {
       setError(null);
       setSuggestions([]);
       try {
-        const data = await searchYouTube(text);
+        const data = await searchVideos(text);
         if (id === latest.current) setResults(data);
       } catch (err) {
         if (id === latest.current) {
           setResults([]);
-          setError(searchErrorLine(err));
+          setError(searchErrorLine(youtubeFailure(err)));
         }
       } finally {
         if (id === latest.current) setLoading(false);

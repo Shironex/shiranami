@@ -19,6 +19,9 @@ const AUTOLINKING_SOURCE = /AutolinkingConfig:/;
 /** @type {import('expo/fingerprint').Config} */
 module.exports = {
   sourceSkips: ['PackageJsonScriptsAll'],
+  // Neither ends up in the app: a local module's tests, and what Python leaves
+  // behind when they run.
+  ignorePaths: ['modules/*/android/src/test/**/*', '**/__pycache__/**/*'],
   fileHookTransform: (source, chunk) => {
     if (source.type === 'contents' && AUTOLINKING_SOURCE.test(source.id)) {
       return String(chunk).replace(PNPM_STORE_SEGMENT, 'node_modules/');

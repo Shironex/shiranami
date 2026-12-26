@@ -1,95 +1,120 @@
+import type { SQLiteDatabase } from 'expo-sqlite';
 import { create } from 'zustand';
-import type { SearchResult } from '@/lib/types';
-import { trackErrorLine } from '@/lib/youtube-copy';
-import { SaveCancelledError, saveYouTubeTrack, type SaveDeps } from '@/lib/youtube-save';
-
-/** A save in progress, or one that failed and can be tried again. */
-export type SaveJob = { status: 'saving'; progress: number } | { status: 'failed'; error: string };
+import { withLibraryLock } from '@/lib/library-scan';
+import { addSavedTrack, youtubeTrackId } from '@/lib/youtube-save';
+import {
+  cancelSave,
+  forgetSave,
+  listSaves,
+  startSave,
+  youtubeFailure,
+  type YouTubeSave,
+  type YouTubeVideo,
+} from '@/modules/youtube-audio';
+import { reloadLibrary, useRemovalStore } from '@/stores/useRemovalStore';
 
 interface YouTubeSaveState {
-  /** By video id. A finished or cancelled save leaves no entry. */
-  jobs: Record<string, SaveJob>;
-  /**
-   * Saves a result to the library. A second call for a video that is already
-   * saving does nothing, so a double tap never downloads twice. `onSaved`
-   * runs after the row is written (to reload the library).
-   */
-  save: (
-    deps: SaveDeps,
-    result: SearchResult,
-    onSaved?: () => Promise<void> | void
-  ) => Promise<void>;
-  /** Stops a running save and drops its partial file. */
-  cancel: (videoId: string) => void;
-  /** Forgets a failed save's message. */
-  dismiss: (videoId: string) => void;
+  /** The native save queue as last read, oldest first. Finished songs are not in it. */
+  saves: YouTubeSave[];
+  /** Reads the queue again and moves finished songs to the library. */
+  refresh: (db: SQLiteDatabase) => Promise<void>;
+  /** Puts a song in line. One already there is not added twice. */
+  save: (video: YouTubeVideo) => Promise<void>;
+  /** Takes a song out of the line and drops its partial file. */
+  cancel: (videoId: string) => Promise<void>;
+  /** Forgets every failed save. */
+  clearFailed: () => Promise<void>;
 }
+
+function entry({ id, title, uploader, duration }: YouTubeVideo): YouTubeSave {
+  return {
+    ...{ id, title, uploader, duration },
+    ...{ state: 'queued', error: null, written: 0, total: 0, file: null, cover: null },
+  };
+}
+
+/** Adds finished songs to the library. A song whose row cannot be written stays in the queue. */
+async function collect(db: SQLiteDatabase, finished: YouTubeSave[]): Promise<void> {
+  let added = 0;
+  for (const save of finished) {
+    try {
+      await withLibraryLock(() => addSavedTrack(db, save));
+      await forgetSave(save.id);
+      added++;
+    } catch {
+      // Tried again with the next change, or when the app starts.
+    }
+  }
+  if (added > 0) await reloadLibrary(db);
+}
+
+/** Changes arrive faster than they are read; one more read after the running one catches up. */
+let reading = false;
+let readAgain = false;
 
 /**
- * Runs the after-save callback. The song is already on the phone and in the
- * database by then, so a failure here (reloading the library) must not mark
- * the save as failed; the next library load shows it either way.
+ * The newest wish to save each song. A save waits before it starts, and a cancel
+ * or a later save takes its wish away. The list cannot tell this: reading the
+ * native queue drops a song that has not reached it yet.
  */
-async function reportSaved(onSaved: (() => Promise<void> | void) | undefined): Promise<void> {
-  try {
-    await onSaved?.();
-  } catch {
-    // Saved all the same: the row shows up on the next library load.
-  }
-}
+const wanted = new Map<string, symbol>();
 
-/** Running saves, outside the state: an AbortController is not data to render. */
-const running = new Map<string, AbortController>();
+export const useYouTubeSaveStore = create<YouTubeSaveState>((set, get) => ({
+  saves: [],
 
-export const useYouTubeSaveStore = create<YouTubeSaveState>((set, get) => {
-  const put = (videoId: string, job: SaveJob | null) =>
-    set(s => {
-      const jobs = { ...s.jobs };
-      if (job) jobs[videoId] = job;
-      else delete jobs[videoId];
-      return { jobs };
-    });
+  refresh: async db => {
+    if (reading) {
+      readAgain = true;
+      return;
+    }
+    reading = true;
+    try {
+      do {
+        readAgain = false;
+        const all = await listSaves();
+        const finished = all.filter(s => s.state === 'saved');
+        // First into the library, then out of the queue: the row goes from
+        // "saving" to "on this phone" without a moment of neither.
+        await collect(db, finished);
+        set({ saves: all.filter(s => s.state !== 'saved') });
+      } while (readAgain);
+    } finally {
+      reading = false;
+    }
+  },
 
-  return {
-    jobs: {},
+  save: async video => {
+    const others = get().saves.filter(s => s.id !== video.id);
+    const known = get().saves.find(s => s.id === video.id);
+    if (known && known.state !== 'failed') return;
+    // Shown at once; the native queue's own answer follows.
+    set({ saves: [...others, entry(video)] });
+    const wish = Symbol();
+    wanted.set(video.id, wish);
+    try {
+      // A removal that can still be undone would later delete the new row and file.
+      await useRemovalStore.getState().settle(youtubeTrackId(video.id));
+      if (wanted.get(video.id) !== wish) return;
+      await startSave(video);
+    } catch (error) {
+      const failed: YouTubeSave = {
+        ...entry(video),
+        state: 'failed',
+        error: youtubeFailure(error),
+      };
+      set(s => ({ saves: s.saves.map(e => (e.id === video.id ? failed : e)) }));
+    }
+  },
 
-    save: async (deps, result, onSaved) => {
-      const videoId = result.id;
-      if (running.has(videoId)) return;
-      const controller = new AbortController();
-      running.set(videoId, controller);
-      put(videoId, { status: 'saving', progress: 0 });
-      let shown = 0;
-      try {
-        const outcome = await saveYouTubeTrack(deps, result, {
-          signal: controller.signal,
-          onProgress: ratio => {
-            // One render per whole percent, not one per network chunk.
-            const percent = Math.floor(ratio * 100);
-            if (percent === shown) return;
-            shown = percent;
-            const job = get().jobs[videoId];
-            if (job?.status === 'saving') put(videoId, { status: 'saving', progress: ratio });
-          },
-        });
-        put(videoId, null);
-        if (outcome === 'saved') await reportSaved(onSaved);
-      } catch (error) {
-        put(
-          videoId,
-          error instanceof SaveCancelledError || controller.signal.aborted
-            ? null
-            : { status: 'failed', error: trackErrorLine(error) }
-        );
-      } finally {
-        running.delete(videoId);
-      }
-    },
+  cancel: async videoId => {
+    wanted.delete(videoId);
+    set(s => ({ saves: s.saves.filter(e => e.id !== videoId) }));
+    await cancelSave(videoId);
+  },
 
-    cancel: videoId => running.get(videoId)?.abort(),
-
-    dismiss: videoId => {
-      if (get().jobs[videoId]?.status === 'failed') put(videoId, null);
-    },
-  };
-});
+  clearFailed: async () => {
+    const failed = get().saves.filter(s => s.state === 'failed');
+    set(s => ({ saves: s.saves.filter(e => e.state !== 'failed') }));
+    for (const save of failed) await forgetSave(save.id);
+  },
+}));

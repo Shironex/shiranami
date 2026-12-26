@@ -9,11 +9,13 @@
     "android:prebuild": "expo prebuild --platform android --clean",
     "android:release": "expo run:android --variant release",
     "eas": "pnpm dlx eas-cli@24.8.0",
+    "eas-build-pre-install": "./scripts/eas-pre-install.sh",
     "runtime-version": "expo-updates runtimeversion:resolve --platform android",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "check:expo": "expo-doctor",
     "test": "jest",
+    "test:python": "python3 -B -m unittest discover -s modules/youtube-audio/android/src/test/python",
     "tokens": "node scripts/gen-colors.js"
   },
   "dependencies": {

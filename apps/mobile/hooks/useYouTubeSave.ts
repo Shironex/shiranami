@@ -1,39 +1,28 @@
 import { useCallback, useMemo } from 'react';
-import { useSQLiteContext } from 'expo-sqlite';
-import { loadLibrary } from '@/lib/library';
+import { requestNotificationsOnce } from '@/lib/playback-service';
 import type { SearchResult } from '@/lib/types';
-import { youtubeSaveDeps } from '@/lib/youtube-files';
+import { videoIdOf } from '@/lib/youtube-save';
 import { usePlayerStore } from '@/stores/usePlayerStore';
 import { useYouTubeSaveStore } from '@/stores/useYouTubeSaveStore';
 
 /** Save to phone for search results: start, cancel, and which videos are saved. */
 export function useYouTubeSave() {
-  const db = useSQLiteContext();
-  const jobs = useYouTubeSaveStore(s => s.jobs);
+  const saves = useYouTubeSaveStore(s => s.saves);
+  const cancel = useYouTubeSaveStore(s => s.cancel);
+  const clearFailed = useYouTubeSaveStore(s => s.clearFailed);
   const library = usePlayerStore(s => s.library);
-  const setLibrary = usePlayerStore(s => s.setLibrary);
 
   /** Video ids already in the library. */
-  const savedIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const track of library) {
-      if (track.id.startsWith('yt-')) ids.add(track.id.slice(3));
-    }
-    return ids;
-  }, [library]);
-
-  const save = useCallback(
-    (result: SearchResult) =>
-      useYouTubeSaveStore
-        .getState()
-        .save(youtubeSaveDeps(db), result, async () => setLibrary(await loadLibrary(db))),
-    [db, setLibrary]
+  const savedIds = useMemo(
+    () => new Set(library.map(track => videoIdOf(track.id)).filter(id => id !== null)),
+    [library]
   );
 
-  const cancel = useCallback(
-    (videoId: string) => useYouTubeSaveStore.getState().cancel(videoId),
-    []
-  );
+  const save = useCallback((result: SearchResult) => {
+    // Saving works without the permission; only its notification needs it.
+    requestNotificationsOnce();
+    return useYouTubeSaveStore.getState().save(result);
+  }, []);
 
-  return { jobs, savedIds, save, cancel };
+  return { saves, savedIds, save, cancel, clearFailed };
 }

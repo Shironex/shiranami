@@ -41,8 +41,14 @@ export const usePlaylistStore = create<PlaylistState & PlaylistActions>((set, ge
   hiddenTrackIds: [],
 
   load: async db => {
-    const playlists = await loadPlaylists(db);
-    set({ playlists: withoutHidden(playlists, get().hiddenTrackIds), loaded: true });
+    let hidden: string[];
+    let playlists: Playlist[];
+    do {
+      hidden = get().hiddenTrackIds;
+      playlists = await loadPlaylists(db);
+      // Songs began or stopped being hidden during the read, so it may be out of date.
+    } while (hidden !== get().hiddenTrackIds);
+    set({ playlists: withoutHidden(playlists, hidden), loaded: true });
   },
   setHidden: hiddenTrackIds => {
     set(s => ({

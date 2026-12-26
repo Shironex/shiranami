@@ -1,6 +1,6 @@
 # Shiranami mobile
 
-How to run `apps/mobile` (Expo SDK 57) on a physical Android device. The app needs a development build: `expo-audio` with its playback service, `expo-sqlite` and the local `audio-noisy` module are native code that Expo Go does not contain.
+How to run `apps/mobile` (Expo SDK 57) on a physical Android device. The app needs a development build: `expo-audio` with its playback service, `expo-sqlite` and the local modules in `modules/` are native code that Expo Go does not contain.
 
 There is no emulator workflow, by choice. Everything below targets a real phone.
 
@@ -8,6 +8,7 @@ There is no emulator workflow, by choice. Everything below targets a real phone.
 
 - Node `>=22.23.0` and pnpm 10.9 (`packageManager` in the root `package.json`).
 - Android Studio, for its bundled JDK 21 and the Android SDK. Point `JAVA_HOME` at that JDK (on macOS: `/Applications/Android Studio.app/Contents/jbr/Contents/Home`) and `ANDROID_HOME` at the SDK directory (on macOS: `~/Library/Android/sdk`), or a direct Gradle build fails with `SDK location not found`.
+- Python 3.14 on the `PATH`, for the YouTube module (see YouTube on the phone).
 - `adb` from the SDK `platform-tools` on your `PATH`.
 - A phone with USB debugging on. Check it with `adb devices`.
 - Optional: an Expo account with access to the `shirone-dev` owner, for EAS builds.
@@ -25,7 +26,7 @@ adb reverse tcp:8081 tcp:8081
 pnpm dev:mobile    # from the repo root
 ```
 
-`pnpm dev:mobile` runs `expo start -c` in `apps/mobile` (cache cleared on every start). Open the dev client on the phone: its launcher lists the detected Metro server (tap it) or you can scan the QR code from the terminal. Over USB only, enter `http://localhost:8081` in the launcher, which `adb reverse` forwards to the computer. JS and style changes hot reload. A change to `app.json`, a config plugin, a native dependency or `modules/audio-noisy` needs a new native build.
+`pnpm dev:mobile` runs `expo start -c` in `apps/mobile` (cache cleared on every start). Open the dev client on the phone: its launcher lists the detected Metro server (tap it) or you can scan the QR code from the terminal. Over USB only, enter `http://localhost:8081` in the launcher, which `adb reverse` forwards to the computer. JS and style changes hot reload. A change to `app.json`, a config plugin, a native dependency or `modules/` needs a new native build.
 
 ## Build and install a debug dev client locally
 
@@ -60,36 +61,29 @@ pnpm eas build --profile production --platform android
 
 `requireCommit` is on, so commit before building. When a build finishes, EAS prints a link and a QR code: open it on the phone, download the APK and install it (allow installs from the browser when Android asks). The `production` AAB is not installable directly.
 
-## Environment variables
-
-Copy `apps/mobile/.env.example` to `apps/mobile/.env.local` (ignored by git):
-
-- `EXPO_PUBLIC_API_URL`: server URL the build starts with. Unset, a development build uses `http://localhost:3000` and a release build has no server, so the Search tab asks for one. Leave it unset for builds you share. Use the computer's LAN address for a phone, for example `http://192.168.1.20:3000`. `10.0.2.2` only works inside an emulator.
-- `EXPO_PUBLIC_API_KEY`: value for the `x-shiranami-key` header, if the server wants one.
-- `EXPO_PUBLIC_FEATURE_YOUTUBE_SEARCH`: `true` or `false`, on when unset.
-
-`EXPO_PUBLIC_*` values are inlined into the bundle and readable by anyone with the app, so no secrets. Restart Metro after a change (`pnpm dev:mobile` already clears the cache).
-
-`.env.local` only reaches local Metro. EAS builds do not upload it, so set the same names in the matching EAS environment (each profile in `eas.json` names one) or the build falls back to the defaults:
-
-````bash
-cd apps/mobile
-pnpm eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value http://192.168.1.20:3000 --visibility plaintext
-``` `lib/env.ts` validates them at startup.
-
 ## New APK notice
 
 On start, at most once a day, and from Settings > About, the app reads the GitHub releases of `Shironex/shiranami` (no key, nothing about the user) and compares the installed version with the highest `Shiranami-<version>-android.apk` asset name, an ABI suffix allowed. Tags carry desktop versions and are ignored. A release needs that asset name, and `version` in `app.json` has to match it. This is separate from over the air updates.
 
-## Server address and cleartext
+## YouTube on the phone
 
-A release build has no default server. Plain `http://` has to stay allowed (`usesCleartextTraffic`, see Desktop sync below), so Settings warns when a typed `http://` address is on a public host.
+The Search tab finds, plays and saves YouTube audio with no server and no key. `modules/youtube-audio` runs yt-dlp inside the app (Chaquopy, Python 3.14) and QuickJS for YouTube's challenges. It needs 64-bit ARM, so other phones have no Search tab. The app reads no `EXPO_PUBLIC_*` variable, so an EAS environment that still sets one changes nothing.
+
+- **Saving** goes on without the app: a user-initiated data transfer job on Android 14 and newer, a data sync foreground service before that. The queue is `files/youtube-saves.json`; a half finished song continues after the process died. JavaScript only adds the row to the library, the next time it runs.
+- **Playing** goes through an HTTP server on 127.0.0.1 inside the app (`StreamServer.kt`), which gets a new link from YouTube whenever one is refused or expires. It is plain HTTP, so it needs cleartext for loopback even once Desktop sync does not.
+- **Updates** of yt-dlp come from its GitHub releases, every three days when the Search tab opens or from Settings > About. A release is used only when its checksum file is signed by the key pinned in `release_signature.py`, and never an older one.
+- **Versions** of the Python packages are pinned in `modules/youtube-audio/android/build.gradle`. Never install `yt-dlp[default]`: it brings mutagen, which is GPL. After a version change run `scripts/make-licenses.py`, which writes what Settings > Licenses shows, and `scripts/make-licenses.py --check <apk>` on the built APK.
+- **QuickJS** (`libqjs.so`) comes from `modules/youtube-audio/build-quickjs.sh`, which has its source version and checksums.
+
+A native build needs Python 3.14 on the `PATH` (any 3.14.x, python.org's or Homebrew's). On EAS, `scripts/eas-pre-install.sh` installs a pinned one.
+
+The tests need neither a phone nor a network: `pnpm test:python` for the Python files, and `./gradlew :youtube-audio:testReleaseUnitTest` in `android/` for the save queue and the streaming.
 
 ## Test audio on the phone
 
 ```bash
 adb push track.mp3 /sdcard/Music/
-````
+```
 
 Then import it from the app's file picker. If it does not show up, put it in `/sdcard/Download/` instead. `adb shell ls /sdcard/Music` confirms the push.
 
@@ -113,6 +107,8 @@ Run this on the phone after any change to playback, navigation or native config.
 - [ ] Locked for 3+ minutes: audio keeps playing, controls still respond
 - [ ] Call interruption: playback pauses on a call and resumes after
 - [ ] Radio: a live station plays and recovers after a network drop
+- [ ] YouTube: a search result plays, and seeking in it works
+- [ ] YouTube: a save finishes with the app swiped away and the screen off, and is in the library after
 - [ ] Sleep timer: it fades out and stops at the set time
 - [ ] Sheets and the back button: each sheet closes on back, no screen is skipped
 - [ ] Settings: tracks without art show the placeholder art

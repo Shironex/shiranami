@@ -1,11 +1,13 @@
 import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useRouter } from 'expo-router';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
+import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import FolderInput from 'lucide-react-native/icons/folder-input';
 import ImageIcon from 'lucide-react-native/icons/image';
 import Palette from 'lucide-react-native/icons/palette';
+import Scale from 'lucide-react-native/icons/scale';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import { ArtTile } from '@/components/art/ArtTile';
 import { ScanProgress } from '@/components/library/ScanProgress';
@@ -13,8 +15,8 @@ import { Button } from '@/components/ui/button';
 import { ApkUpdateRow } from '@/components/settings/ApkUpdateRow';
 import { AppUpdateRows } from '@/components/settings/AppUpdateRows';
 import { DesktopSyncRows } from '@/components/settings/DesktopSyncRows';
-import { ServerAddressRow } from '@/components/settings/ServerAddressRow';
 import { SettingsGroup, SettingsRow } from '@/components/settings/SettingsRow';
+import { YouTubeRow } from '@/components/settings/YouTubeRow';
 import { IconButton } from '@/components/ui/icon-button';
 import { Switch } from '@/components/ui/switch';
 import { WindowHeader, useWindowInset, useWindowScroll } from '@/components/window/WindowHeader';
@@ -25,14 +27,13 @@ import type { PlaceholderArt } from '@/hooks/useSettings';
 import { describeScan } from '@/lib/library-scan';
 import { permissionNote } from '@/lib/media-permission';
 import { colors } from '@/lib/theme';
+import { youtubeSupported } from '@/modules/youtube-audio';
 
 const ART_LABELS: Record<PlaceholderArt, string> = { kanji: 'Kanji', photo: 'Photo' };
 const SAMPLE_TITLES = ['Snowfall', 'Midnight Rain'];
 
 export default function SettingsScreen() {
   const router = useRouter();
-  /** Set by screens that send the user here to add a server. */
-  const { server } = useLocalSearchParams<{ server?: string }>();
   const insets = useSafeAreaInsets();
   const { settings, update } = useSettingsContext();
   const { scrollY, onScroll } = useWindowScroll();
@@ -122,7 +123,17 @@ export default function SettingsScreen() {
         <SettingsGroup title="About">
           <AppUpdateRows />
           {Platform.OS === 'android' && <ApkUpdateRow />}
-          <ServerAddressRow initiallyOpen={server === '1'} />
+          {youtubeSupported && <YouTubeRow />}
+          {Platform.OS === 'android' && (
+            <SettingsRow
+              label="Licenses"
+              hint="Open source software in this app"
+              icon={Scale}
+              onPress={() => router.push('/licenses')}
+            >
+              <ChevronRight size={20} color={colors.mutedForeground} />
+            </SettingsRow>
+          )}
         </SettingsGroup>
       </Animated.ScrollView>
       <WindowHeader
