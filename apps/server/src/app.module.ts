@@ -3,12 +3,14 @@ import { ConfigModule } from '@nestjs/config';
 import { LoggerModule } from 'nestjs-pino';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
+import type { FastifyRequest } from 'fastify';
 import { PrismaModule } from './modules/prisma/prisma.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { ShareModule } from './modules/share/share.module';
 import { YoutubeModule } from './modules/youtube/youtube.module';
 import { YOUTUBE_PROXY_ENABLED } from './features';
 import { HealthController } from './health.controller';
+import { visitorKey } from './visitor-key';
 
 const isDev = process.env.NODE_ENV !== 'production';
 
@@ -26,6 +28,7 @@ const isDev = process.env.NODE_ENV !== 'production';
     ScheduleModule.forRoot(),
     ThrottlerModule.forRoot({
       throttlers: [{ name: 'default', ttl: 60000, limit: 100 }],
+      getTracker: req => visitorKey(req as FastifyRequest),
     }),
     PrismaModule,
     RedisModule,
