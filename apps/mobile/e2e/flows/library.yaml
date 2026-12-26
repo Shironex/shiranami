@@ -1,0 +1,7 @@
+# A file picked in the system document picker lands in the library.
+appId: com.shiranami.mobile
+---
+- runFlow: ../subflows/import-tone.yaml
+# Title and artist come from the file name, since a WAV has no tags.
+- assertVisible: 'Maestro Test Tone'
+- assertVisible: 'Shiranami E2E'

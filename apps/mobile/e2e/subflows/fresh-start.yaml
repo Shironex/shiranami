@@ -1,0 +1,8 @@
+# The empty library, from a wiped app.
+appId: com.shiranami.mobile
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: 'No music here yet'
+    timeout: 60000

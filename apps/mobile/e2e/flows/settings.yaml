@@ -1,0 +1,35 @@
+# Tab labels and placeholder art keep the chosen values after a restart.
+appId: com.shiranami.mobile
+---
+- runFlow: ../subflows/fresh-start.yaml
+- runFlow: ../subflows/open-settings.yaml
+# Every node reports checked, so the selectors also say where the switch is.
+- tapOn:
+    text: 'Tab labels'
+    checked: true
+    rightOf: 'Names under the icons in the dock'
+- extendedWaitUntil:
+    visible:
+      text: 'Tab labels'
+      checked: false
+      rightOf: 'Names under the icons in the dock'
+    timeout: 30000
+- tapOn: 'Placeholder art, Kanji'
+- extendedWaitUntil:
+    visible: 'Placeholder art, Photo'
+    timeout: 30000
+
+# Restarts the app and keeps its data.
+- launchApp
+- extendedWaitUntil:
+    visible: 'No music here yet'
+    timeout: 60000
+- runFlow: ../subflows/open-settings.yaml
+- assertVisible:
+    text: 'Tab labels'
+    checked: false
+    rightOf: 'Names under the icons in the dock'
+- assertVisible: 'Placeholder art, Photo'
+# An over the air update applied by the restart would mean the APK's code is no longer under test.
+- scrollUntilVisible:
+    element: '.*built in'

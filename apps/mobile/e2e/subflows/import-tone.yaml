@@ -1,0 +1,19 @@
+# A fresh app with the runner's test tone imported through the system document picker.
+appId: com.shiranami.mobile
+---
+- runFlow: fresh-start.yaml
+- tapOn: 'Import files'
+# The picker opens wherever it was left, so always go to Downloads through its roots.
+- extendedWaitUntil:
+    visible: 'Show roots'
+    timeout: 60000
+- tapOn: 'Show roots'
+- tapOn:
+    id: 'android:id/title'
+    text: 'Downloads'
+# A tap picks the file at once or selects it, depending on timing; a long press always selects.
+- longPressOn: '.*Maestro Test Tone\.wav'
+- tapOn: 'Select'
+- extendedWaitUntil:
+    visible: '1 song'
+    timeout: 60000

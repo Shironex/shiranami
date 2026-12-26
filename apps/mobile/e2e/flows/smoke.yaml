@@ -1,0 +1,8 @@
+# The app launches and reaches the library tab.
+appId: com.shiranami.mobile
+---
+- runFlow: ../subflows/fresh-start.yaml
+- assertVisible:
+    text: 'Library'
+    selected: true
+- assertVisible: 'Import files'

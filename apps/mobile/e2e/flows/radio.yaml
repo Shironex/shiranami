@@ -1,0 +1,30 @@
+# A live station tunes and plays. The runner then checks that Android hears it.
+appId: com.shiranami.mobile
+---
+- runFlow: ../subflows/fresh-start.yaml
+- tapOn: 'Radio'
+- tapOn: 'Search stations'
+- extendedWaitUntil:
+    visible: 'Close search'
+    timeout: 30000
+# Part of the name is enough, and a letter lost while the field takes focus does no harm.
+- inputText: 'Groove Salad'
+- hideKeyboard
+- extendedWaitUntil:
+    visible: 'Results'
+    timeout: 30000
+# The start of the name, so that neither the search field nor a heart button matches.
+- extendedWaitUntil:
+    visible: 'SomaFM Groove Salad.*'
+    timeout: 60000
+# The screen does not settle once the station plays, so the tap caps how long Maestro waits.
+- tapOn:
+    text: 'SomaFM Groove Salad.*'
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: 'Open player, .*Groove Salad.*'
+    timeout: 30000
+- assertVisible: 'Live radio'
+- assertVisible: 'Stop radio'
+- assertVisible: 'Pause'
+- assertNotVisible: '.*did not answer.*'
