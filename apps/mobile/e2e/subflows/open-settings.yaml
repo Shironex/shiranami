@@ -1,0 +1,8 @@
+# The empty library has no way into Settings, the Playlists tab does.
+appId: com.shiranami.mobile
+---
+- tapOn: 'Playlists'
+- tapOn: 'Settings'
+- extendedWaitUntil:
+    visible: 'Tab labels'
+    timeout: 30000

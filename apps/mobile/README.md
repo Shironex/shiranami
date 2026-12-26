@@ -2,7 +2,7 @@
 
 How to run `apps/mobile` (Expo SDK 57) on a physical Android device. The app needs a development build: `expo-audio` with its playback service, `expo-sqlite` and the local modules in `modules/` are native code that Expo Go does not contain.
 
-There is no emulator workflow, by choice. Everything below targets a real phone.
+Development targets a real phone; the only emulator use is the E2E suite (see E2E tests).
 
 ## Prerequisites
 
@@ -78,6 +78,37 @@ The Search tab finds, plays and saves YouTube audio with no server and no key. `
 A native build needs Python 3.14 on the `PATH` (any 3.14.x, python.org's or Homebrew's). On EAS, `scripts/eas-pre-install.sh` installs a pinned one.
 
 The tests need neither a phone nor a network: `pnpm test:python` for the Python files, and `./gradlew :youtube-audio:testReleaseUnitTest` in `android/` for the save queue and the streaming.
+
+## E2E tests
+
+The [Maestro](https://docs.maestro.dev/) flows in `e2e/` drive a release APK on an emulator. They run locally, not in CI.
+
+| Flow       | What it proves                                                             |
+| ---------- | -------------------------------------------------------------------------- |
+| `smoke`    | The app starts on the Library tab                                          |
+| `library`  | A file picked in the system document picker lands in the library           |
+| `playback` | That song plays, its position moves, and the mini player follows the state |
+| `radio`    | A station tunes in and Android's media session reaches `PLAYING`           |
+| `settings` | Tab labels and placeholder art keep their values after a restart           |
+
+You need:
+
+- [Maestro](https://docs.maestro.dev/getting-started/installing-maestro) 2.13 or newer, on the `PATH` or in `~/.maestro/bin`.
+- `JAVA_HOME` pointing at a JDK 17 or newer (Android Studio's works, see Prerequisites).
+- `adb`, on the `PATH` or in `ANDROID_HOME`.
+- One running emulator with an English system language, since the flows tap the document picker by its labels.
+- A release APK (an EAS `preview` build or a local release build).
+- Internet for `radio`, which uses radio-browser.info and a SomaFM stream.
+
+```bash
+pnpm --filter @shiranami/mobile test:e2e --apk path/to/Shiranami.apk
+```
+
+**The run uninstalls the app first, which deletes its library, playlists and settings.** So it only picks an emulator on its own. To run on a phone you have to name it with `--device <serial>`. Run one suite per device at a time, or the second one uninstalls the app under the first.
+
+Other options: `--flow <name>` (repeatable) runs only those flows, and `--out <dir>` sets where Maestro writes its logs and failure screenshots (a temporary directory by default, printed at the start). The exit code is non-zero if a flow failed. No flow is retried.
+
+The runner generates its own test tone and removes it from the device afterwards. A release APK built with an EAS channel can download an over the air update on its first start and switch to it on a later one. The `settings` flow ends by checking that the app still runs the code built into the APK, so it fails once such an update applies.
 
 ## Test audio on the phone
 

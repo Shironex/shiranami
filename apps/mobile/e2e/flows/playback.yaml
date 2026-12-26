@@ -1,0 +1,35 @@
+# A local file plays, its position moves and the mini player follows the state.
+appId: com.shiranami.mobile
+---
+- runFlow: ../subflows/import-tone.yaml
+# While a song plays the screen never settles, so each tap caps how long Maestro waits for that.
+- tapOn:
+    text: 'Maestro Test Tone'
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: 'Open player, Maestro Test Tone'
+    timeout: 30000
+# The button flips before the engine answers, so only a moving position proves playback.
+- tapOn:
+    text: 'Open player, Maestro Test Tone'
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    # Any time from 0:03 on: a busy machine can be slow to look.
+    visible: '0:0[3-9]|0:[1-5][0-9]|[1-9]:[0-5][0-9]'
+    timeout: 60000
+- tapOn:
+    text: 'Close player'
+    waitToSettleTimeoutMs: 500
+- tapOn:
+    text: 'Pause'
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: 'Play'
+    timeout: 30000
+- assertNotVisible: 'Pause'
+- tapOn:
+    text: 'Play'
+    waitToSettleTimeoutMs: 500
+- extendedWaitUntil:
+    visible: 'Pause'
+    timeout: 30000
