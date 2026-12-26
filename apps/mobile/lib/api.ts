@@ -1,7 +1,9 @@
-import { env, normalizeHttpUrl } from './env';
+import { env } from './env';
+import { serverAddress } from './server-address';
 import type { SearchResult } from './types';
 
-let baseUrl = env.apiUrl;
+/** Empty while there is no server: then nothing is sent. */
+let baseUrl = serverAddress(env.apiUrl);
 let apiKey = env.apiKey;
 
 /** How long a server call may take before it counts as unreachable. */
@@ -13,19 +15,18 @@ export function configureApi(url: string, key?: string) {
 }
 
 /**
- * Points the client at a server URL typed in Settings or read from storage.
- * An invalid value (no http(s) scheme) is ignored, so the client keeps the
- * last valid URL. Returns whether the URL was applied.
+ * Points the client at a server URL typed in Settings or read from storage. A
+ * value that names no server (empty, no http(s) scheme, the old localhost
+ * default) leaves the client with none. Returns whether there is one.
  */
 export function applyServerUrl(value: string): boolean {
-  const url = normalizeHttpUrl(value);
-  if (!url) return false;
-  configureApi(url);
-  return true;
+  baseUrl = serverAddress(value);
+  return baseUrl !== '';
 }
 
 /**
  * Why a server call failed, in words the Search tab can explain:
+ * - `no_server`: no server address is set, so nothing is sent.
  * - `no_key`: this build has no API key, so nothing is sent.
  * - `unauthorized`: the server turned the key down (401).
  * - `unreachable`: no answer at all (offline, wrong address, timeout).
@@ -35,6 +36,7 @@ export function applyServerUrl(value: string): boolean {
  * - `server`: anything else the server got wrong.
  */
 export type ApiErrorKind =
+  | 'no_server'
   | 'no_key'
   | 'unauthorized'
   | 'unreachable'
@@ -88,6 +90,7 @@ export function authHeaders(): Record<string, string> {
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  if (!baseUrl) throw new ApiError('no_server');
   const headers = { 'Content-Type': 'application/json', ...authHeaders() };
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);

@@ -1,5 +1,8 @@
 export interface AppEnv {
-  /** Default server URL, without a trailing slash. Settings can replace it at runtime. */
+  /**
+   * Server URL the build starts with, without a trailing slash; empty when it
+   * has none. Settings can replace it at runtime.
+   */
   readonly apiUrl: string;
   /** Shared key the server expects in `x-shiranami-key`; empty when the server needs none. */
   readonly apiKey: string;
@@ -7,7 +10,11 @@ export interface AppEnv {
   readonly youtubeSearch: boolean;
 }
 
-const DEFAULT_API_URL = 'http://localhost:3000';
+/**
+ * Where a development build looks when nothing is configured. A release build
+ * has no default: on a phone, localhost is the phone itself.
+ */
+export const DEV_API_URL = 'http://localhost:3000';
 
 /**
  * Trims an http(s) URL and drops every trailing slash. Returns null when the
@@ -39,11 +46,15 @@ function flag(name: string, value: string | undefined, fallback: boolean): boole
  * Builds the app config from `EXPO_PUBLIC_*` values. A malformed value stops
  * the app at startup with the variable's name instead of failing later as a
  * vague network error. Every variable is optional: local files and radio need
- * no server, and YouTube search explains on screen when it cannot reach one.
+ * no server, and YouTube search explains on screen when it has none or cannot
+ * reach it.
  */
-export function readEnv(source: Record<string, string | undefined>): AppEnv {
+export function readEnv(
+  source: Record<string, string | undefined>,
+  dev: boolean = __DEV__
+): AppEnv {
   return {
-    apiUrl: httpUrl('EXPO_PUBLIC_API_URL', source.EXPO_PUBLIC_API_URL, DEFAULT_API_URL),
+    apiUrl: httpUrl('EXPO_PUBLIC_API_URL', source.EXPO_PUBLIC_API_URL, dev ? DEV_API_URL : ''),
     apiKey: source.EXPO_PUBLIC_API_KEY?.trim() ?? '',
     youtubeSearch: flag(
       'EXPO_PUBLIC_FEATURE_YOUTUBE_SEARCH',

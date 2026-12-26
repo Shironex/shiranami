@@ -1,25 +1,22 @@
-import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { Platform, View } from 'react-native';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import ArrowLeft from 'lucide-react-native/icons/arrow-left';
-import ChevronDown from 'lucide-react-native/icons/chevron-down';
-import ChevronRight from 'lucide-react-native/icons/chevron-right';
 import FolderInput from 'lucide-react-native/icons/folder-input';
 import ImageIcon from 'lucide-react-native/icons/image';
 import Palette from 'lucide-react-native/icons/palette';
-import Server from 'lucide-react-native/icons/server';
 import Smartphone from 'lucide-react-native/icons/smartphone';
 import { ArtTile } from '@/components/art/ArtTile';
 import { ScanProgress } from '@/components/library/ScanProgress';
 import { Button } from '@/components/ui/button';
+import { ApkUpdateRow } from '@/components/settings/ApkUpdateRow';
 import { AppUpdateRows } from '@/components/settings/AppUpdateRows';
 import { DesktopSyncRows } from '@/components/settings/DesktopSyncRows';
+import { ServerAddressRow } from '@/components/settings/ServerAddressRow';
 import { SettingsGroup, SettingsRow } from '@/components/settings/SettingsRow';
 import { IconButton } from '@/components/ui/icon-button';
 import { Switch } from '@/components/ui/switch';
-import { Text } from '@/components/ui/text';
 import { WindowHeader, useWindowInset, useWindowScroll } from '@/components/window/WindowHeader';
 import { useSettingsContext } from '@/context/SettingsContext';
 import { useLibraryActions } from '@/hooks/useLibraryActions';
@@ -34,13 +31,14 @@ const SAMPLE_TITLES = ['Snowfall', 'Midnight Rain'];
 
 export default function SettingsScreen() {
   const router = useRouter();
+  /** Set by screens that send the user here to add a server. */
+  const { server } = useLocalSearchParams<{ server?: string }>();
   const insets = useSafeAreaInsets();
   const { settings, update } = useSettingsContext();
   const { scrollY, onScroll } = useWindowScroll();
   const topInset = useWindowInset();
   const scan = useLibraryScan();
   const { importFiles, importing } = useLibraryActions();
-  const [advanced, setAdvanced] = useState(false);
   const scanHint =
     permissionNote(scan.permission) ??
     scan.error ??
@@ -123,41 +121,8 @@ export default function SettingsScreen() {
 
         <SettingsGroup title="About">
           <AppUpdateRows />
-          <View>
-            <SettingsRow
-              label="Advanced"
-              hint="Server address"
-              icon={Server}
-              onPress={() => setAdvanced(open => !open)}
-              accessibilityLabel="Advanced, server address"
-            >
-              {advanced ? (
-                <ChevronDown size={20} color={colors.mutedForeground} />
-              ) : (
-                <ChevronRight size={20} color={colors.mutedForeground} />
-              )}
-            </SettingsRow>
-            {advanced && (
-              <View className="px-2 pb-4 pt-1">
-                <Text variant="meta" className="mb-2">
-                  Your Shiranami server, for YouTube search and saving songs. Your library and radio
-                  work without it.
-                </Text>
-                <TextInput
-                  value={settings.serverUrl}
-                  onChangeText={url => update('serverUrl', url)}
-                  placeholder="https://api.shiranami.app"
-                  placeholderTextColor={colors.mutedForeground}
-                  selectionColor={colors.primary}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                  accessibilityLabel="Server URL"
-                  className="h-14 rounded-xl border border-border-strong bg-muted px-4 font-body text-[16px] text-foreground focus:border-primary"
-                />
-              </View>
-            )}
-          </View>
+          {Platform.OS === 'android' && <ApkUpdateRow />}
+          <ServerAddressRow initiallyOpen={server === '1'} />
         </SettingsGroup>
       </Animated.ScrollView>
       <WindowHeader

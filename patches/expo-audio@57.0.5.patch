@@ -1,3 +1,25 @@
+diff --git a/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+index c76a9fd2a53743a691782e0f67d0d71401df58f6..2cd41907ac69ed5e7acd609b867c708b1fbd7bb1 100644
+--- a/android/src/main/java/expo/modules/audio/AudioPlayer.kt
++++ b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
+@@ -130,6 +130,17 @@ class AudioPlayer(
+       val serviceBinder = serviceConnection.playbackServiceBinder
+       if (serviceBinder != null && serviceConnection.bindingState == ServiceBindingState.BOUND) {
+         serviceBinder.service.setPlayerMetadata(this, metadata)
++      } else if (serviceConnection.bindingState == ServiceBindingState.UNBOUND) {
++        // Starting the service failed or it went away: try again. Once connected it gets
++        // the metadata and the options from here.
++        try {
++          serviceConnection.bindWithService()
++        } catch (e: IllegalStateException) {
++          // Android does not let the app start it from the background. The next track tries again.
++          appContext?.jsLogger?.warn(
++            getPlaybackServiceErrorMessage("Cannot start the playback service now")
++          )
++        }
+       } else {
+         appContext?.jsLogger?.warn(
+           getPlaybackServiceErrorMessage("Cannot update lock screen metadata - service not connected")
 diff --git a/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt b/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt
 index 196a5d57f887c2667a88543bd2f6a80044a044f2..5076b4e3d6275cb5a06713753cee9277d442e1fa 100644
 --- a/android/src/main/java/expo/modules/audio/service/AudioControlsService.kt

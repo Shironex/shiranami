@@ -53,6 +53,9 @@ export interface PlaybackSnapshot {
 /** Going back within this many seconds of a track's start goes to the previous track. */
 export const RESTART_THRESHOLD_SECONDS = 3;
 
+/** A resumed track that reports less than this has not reached its saved spot yet. */
+const RESUME_START_SECONDS = 1;
+
 interface PlayerState {
   library: Track[];
   currentTrack: Track | null;
@@ -81,6 +84,25 @@ interface PlayerState {
    * jump inside the same lyric line changes nothing else it watches.
    */
   seekCount: number;
+  /**
+   * The current track was restored from the last run and the engine has
+   * nothing loaded for it yet. The first play loads it.
+   */
+  isCued: boolean;
+  /** Where to seek once the loaded track reports its duration. */
+  resumeAt: number | null;
+}
+
+/** A queue read back from the last run. */
+export interface RestoredQueue {
+  queue: Track[];
+  originalQueue: Track[];
+  queueIndex: number;
+  queueSource: string;
+  isShuffled: boolean;
+  repeatMode: RepeatMode;
+  /** Seconds into the current track. */
+  position: number;
 }
 
 interface PlayerActions {
@@ -126,6 +148,8 @@ interface PlayerActions {
   incrementTrackPlayCount: (trackId: string) => void;
   toggleShuffle: () => void;
   cycleRepeatMode: () => void;
+  /** Puts back a saved queue, paused, without touching the engine. */
+  restoreQueue: (saved: RestoredQueue) => void;
   _syncPlayback: (snapshot: PlaybackSnapshot) => void;
   _setError: (error: string | null) => void;
   _onTrackEnd: () => void;
@@ -199,6 +223,15 @@ function unshuffledOrder(original: Track[], queue: Track[]): number[] {
 }
 
 export const usePlayerStore = create<PlayerStore>((set, get) => {
+  /** Whether the seek to `resumeAt` was already asked for. */
+  let resumeSeekSent = false;
+
+  const loadAndPlay = (track: Track) => {
+    transport?.load(track);
+    transport?.setVolume(outputLevel(get()));
+    transport?.play();
+  };
+
   /** Makes `queue[index]` the current track and starts it. */
   const startAt = (queue: Track[], index: number, extra: Partial<PlayerState> = {}) => {
     const track = queue[index] ?? null;
@@ -212,14 +245,46 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       isPlaying: track !== null,
       isLoading: track !== null,
       error: null,
+      isCued: false,
+      resumeAt: null,
     });
     if (track) {
-      transport?.load(track);
-      transport?.setVolume(outputLevel(get()));
-      transport?.play();
+      loadAndPlay(track);
     } else {
       transport?.stop();
     }
+  };
+
+  /** Makes `queue[index]` the current track, paused and not yet loaded. */
+  const cue = (queue: Track[], index: number, position: number) => {
+    const track = queue[index] ?? null;
+    set({
+      queue,
+      queueIndex: track ? index : -1,
+      currentTrack: track,
+      currentTime: track ? position : 0,
+      duration: track?.duration ?? 0,
+      isPlaying: false,
+      isLoading: false,
+      error: null,
+      isCued: track !== null,
+      resumeAt: null,
+    });
+  };
+
+  /**
+   * Another track takes the current one's place because that one left the
+   * queue. It plays if the old one did; a restored queue that was never played
+   * stays unloaded.
+   */
+  const replaceCurrent = (queue: Track[], index: number) => {
+    const { isPlaying, isCued } = get();
+    if (isCued && !isPlaying) {
+      cue(queue, index, 0);
+      return;
+    }
+    startAt(queue, index);
+    if (!isPlaying) get().pause();
   };
 
   /** Moves to `index` when the user skips or a track ends; `null` means the queue is done. */
@@ -260,9 +325,24 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
     fade: 1,
     stopAfterCurrent: false,
     seekCount: 0,
+    isCued: false,
+    resumeAt: null,
 
     play: () => {
-      if (!get().currentTrack) return;
+      const { currentTrack, isCued, currentTime } = get();
+      if (!currentTrack) return;
+      if (isCued && transport) {
+        resumeSeekSent = false;
+        set({
+          isPlaying: true,
+          isLoading: true,
+          error: null,
+          isCued: false,
+          resumeAt: currentTime > 0 ? currentTime : null,
+        });
+        loadAndPlay(currentTrack);
+        return;
+      }
       set({ isPlaying: true });
       transport?.play();
     },
@@ -297,7 +377,12 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       const { currentTrack, duration } = get();
       if (!currentTrack || currentTrack.isLive || !isFinite(time) || time < 0) return;
       const target = duration > 0 ? Math.min(time, duration) : time;
-      set(s => ({ currentTime: target, seekCount: s.seekCount + 1 }));
+      set(s => ({
+        currentTime: target,
+        seekCount: s.seekCount + 1,
+        // A seek before the track has loaded moves the spot to resume from.
+        resumeAt: s.resumeAt === null ? null : target,
+      }));
       transport?.seekTo(target);
     },
 
@@ -329,7 +414,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
 
     removeTracks: (trackIds: string[]) => {
       const ids = new Set(trackIds);
-      const { queue, queueIndex, currentTrack, repeatMode, isPlaying } = get();
+      const { queue, queueIndex, currentTrack, repeatMode } = get();
       const removed: RemovedQueueEntry[] = [];
       queue.forEach((track, index) => {
         if (ids.has(track.id)) removed.push({ index, track });
@@ -348,13 +433,9 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       // Songs that left before the playing one shift the next one down.
       const nextAt = queue.slice(0, queueIndex).filter(keep).length;
       if (nextAt < newQueue.length) {
-        set({ queue: newQueue });
-        startAt(newQueue, nextAt);
-        if (!isPlaying) get().pause();
+        replaceCurrent(newQueue, nextAt);
       } else if (repeatMode === 'all' && newQueue.length > 0) {
-        set({ queue: newQueue });
-        startAt(newQueue, 0);
-        if (!isPlaying) get().pause();
+        replaceCurrent(newQueue, 0);
       } else {
         get().clearQueue();
       }
@@ -418,9 +499,7 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
           get().clearQueue();
           return;
         }
-        const wasPlaying = get().isPlaying;
-        startAt(newQueue, Math.min(index, newQueue.length - 1));
-        if (!wasPlaying) get().pause();
+        replaceCurrent(newQueue, Math.min(index, newQueue.length - 1));
         return;
       }
 
@@ -466,6 +545,8 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
         isLoading: false,
         currentTime: 0,
         duration: 0,
+        isCued: false,
+        resumeAt: null,
       });
       transport?.stop();
     },
@@ -524,13 +605,42 @@ export const usePlayerStore = create<PlayerStore>((set, get) => {
       set({ repeatMode: modes[(modes.indexOf(repeatMode) + 1) % modes.length] });
     },
 
+    restoreQueue: ({ queue, queueIndex, position, ...rest }) => {
+      set(rest);
+      cue(queue, queueIndex, position);
+    },
+
     _syncPlayback: ({ isPlaying, isBuffering, currentTime, duration }) => {
-      const live = get().currentTrack?.isLive ?? false;
+      const { currentTrack, isCued, resumeAt } = get();
+      // Nothing is loaded for a cued track, so the engine has nothing to report.
+      if (isCued) return;
+      const live = currentTrack?.isLive ?? false;
+      const length = live || !isFinite(duration) ? 0 : duration;
+      if (resumeAt !== null) {
+        // Hold the saved position until the seek lands: reports sent before it
+        // still say 0. A track that plays on without a known duration, or
+        // cannot be seeked, goes back to the engine's own time.
+        const seekNow = length > 0 && !resumeSeekSent;
+        if (seekNow || currentTime < Math.min(RESUME_START_SECONDS, resumeAt)) {
+          set({
+            isPlaying,
+            isLoading: isBuffering,
+            currentTime: resumeAt,
+            ...(length > 0 && { duration: length }),
+          });
+          if (seekNow) {
+            resumeSeekSent = true;
+            transport?.seekTo(resumeAt);
+          }
+          return;
+        }
+        set({ resumeAt: null });
+      }
       set({
         isPlaying,
         isLoading: isBuffering,
         currentTime: live ? 0 : currentTime,
-        duration: live || !isFinite(duration) ? 0 : duration,
+        duration: length,
       });
     },
     _setError: error => set({ error, isLoading: false }),

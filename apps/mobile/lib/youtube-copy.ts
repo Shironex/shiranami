@@ -6,6 +6,8 @@ import { ApiError } from '@/lib/api';
 export function searchErrorLine(error: unknown): string {
   const kind = error instanceof ApiError ? error.kind : 'server';
   switch (kind) {
+    case 'no_server':
+      return 'No server is set. Add one in Settings, Advanced.';
     case 'no_key':
       return 'This build has no server key, so YouTube search is off.';
     case 'unauthorized':
@@ -32,6 +34,7 @@ export function trackErrorLine(error: unknown): string {
         return "Can't reach the server";
       case 'rate_limited':
         return 'Too many at once, try again in a minute';
+      case 'no_server':
       case 'no_key':
       case 'unauthorized':
       case 'disabled':

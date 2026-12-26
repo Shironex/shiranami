@@ -64,9 +64,9 @@ pnpm eas build --profile production --platform android
 
 Copy `apps/mobile/.env.example` to `apps/mobile/.env.local` (ignored by git):
 
-- `EXPO_PUBLIC_API_URL`: default server URL. Use the computer's LAN address for a phone, for example `http://192.168.1.20:3000`. `10.0.2.2` only works inside an emulator.
+- `EXPO_PUBLIC_API_URL`: server URL the build starts with. Unset, a development build uses `http://localhost:3000` and a release build has no server, so the Search tab asks for one. Leave it unset for builds you share. Use the computer's LAN address for a phone, for example `http://192.168.1.20:3000`. `10.0.2.2` only works inside an emulator.
 - `EXPO_PUBLIC_API_KEY`: value for the `x-shiranami-key` header, if the server wants one.
-- `EXPO_PUBLIC_FEATURE_YOUTUBE_SEARCH`: `true` or `false`, off for v0.1.
+- `EXPO_PUBLIC_FEATURE_YOUTUBE_SEARCH`: `true` or `false`, on when unset.
 
 `EXPO_PUBLIC_*` values are inlined into the bundle and readable by anyone with the app, so no secrets. Restart Metro after a change (`pnpm dev:mobile` already clears the cache).
 
@@ -76,6 +76,14 @@ Copy `apps/mobile/.env.example` to `apps/mobile/.env.local` (ignored by git):
 cd apps/mobile
 pnpm eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value http://192.168.1.20:3000 --visibility plaintext
 ``` `lib/env.ts` validates them at startup.
+
+## New APK notice
+
+On start, at most once a day, and from Settings > About, the app reads the GitHub releases of `Shironex/shiranami` (no key, nothing about the user) and compares the installed version with the highest `Shiranami-<version>-android.apk` asset name, an ABI suffix allowed. Tags carry desktop versions and are ignored. A release needs that asset name, and `version` in `app.json` has to match it. This is separate from over the air updates.
+
+## Server address and cleartext
+
+A release build has no default server. Plain `http://` has to stay allowed (`usesCleartextTraffic`, see Desktop sync below), so Settings warns when a typed `http://` address is on a public host.
 
 ## Test audio on the phone
 
