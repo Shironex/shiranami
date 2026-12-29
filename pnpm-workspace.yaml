@@ -132,6 +132,9 @@ overrides:
   # mysql2 3.27.0 declares `^1.10.0`, which resolves 1.10.6 (Dec 24), under the
   # 7 day release age gate. Held at 1.10.5 (Dec 12); drop once 1.10.6 has aged.
   'mysql2>sql-escaper': 1.10.5
+  # @commitlint and @nestjs/config (which pins 1.52.0 exactly) pull es-toolkit;
+  # GHSA-mc5p-3gj7-h877, fixed from 1.53.1. Exact 1.53.2 (Nov 6).
+  'es-toolkit@<1.53.1': 1.53.2
   # root devDep chain vite > postcss pulls nanoid@3 (separate from the
   # nanoid@5 used directly in apps/server, hence the scoped `@3` syntax,
   # same pattern as brace-expansion above); DoS fix floor.
