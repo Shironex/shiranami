@@ -31,6 +31,12 @@ overrides:
   # an unbounded floor here resolves to devalue 6.x, a major @astrojs/react
   # doesn't declare and hasn't been tested against; that's Phase 3 scope.
   devalue: '>=5.9.2 <6'
+  # astro 7.4.7 declares `^6.0.3`, which the line above held a major below.
+  # Exact 6.0.4 (Nov 24), for astro only; @astrojs/react stays on 5.
+  'astro>devalue': 6.0.4
+  # astro 7.4.7 declares `^1.9.1` (Oct 9); the smol-toml floor below would
+  # keep the locked 1.9.0.
+  'astro>smol-toml': 1.9.1
   yaml: 2.8.4
   postcss: '>=8.5.18'
   lodash: 4.18.1
