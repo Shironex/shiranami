@@ -124,9 +124,14 @@ overrides:
   'smol-toml': '>=1.7.1'
   # prisma (apps/server) bundles mysql2 regardless of driver even though the
   # project is Postgres-only via @prisma/adapter-pg; auth-plugin downgrade
-  # leaking plaintext credentials plus a decompression-bomb DoS, both fixed
-  # at this floor.
-  mysql2: '>=3.23.1'
+  # leaking plaintext credentials plus a decompression-bomb DoS, fixed from
+  # 3.23.1, and GHSA-f763-mv98-7rv9, fixed from 3.25.0. Exact 3.27.0 (Dec 15):
+  # a floor would pick up releases under the 7 day release age gate that pnpm
+  # 10.9.0 does not enforce.
+  mysql2: 3.27.0
+  # mysql2 3.27.0 declares `^1.10.0`, which resolves 1.10.6 (Dec 24), under the
+  # 7 day release age gate. Held at 1.10.5 (Dec 12); drop once 1.10.6 has aged.
+  'mysql2>sql-escaper': 1.10.5
   # root devDep chain vite > postcss pulls nanoid@3 (separate from the
   # nanoid@5 used directly in apps/server, hence the scoped `@3` syntax,
   # same pattern as brace-expansion above); DoS fix floor.
