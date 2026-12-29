@@ -63,7 +63,7 @@ overrides:
   glob@13: 13.0.7
   minimatch@11: 11.0.10
   cross-spawn@<7.1.1: ^7.1.1
-  node-forge@<1.4.4: ^1.4.4
+  node-forge@<1.4.5: 1.4.5
   terser@<5.51.3: ^5.51.3
   '@isaacs/nonrecursive-glob-match@1': 1.0.3
   ip-address@<10.7.4: 10.7.5
@@ -9420,8 +9420,8 @@ packages:
       encoding:
         optional: true
 
-  node-forge@1.4.4:
-    resolution: {integrity: sha512-T6VRRpF3+czIGcXW/LOeoD7Ej28d8CF1UMEAbJyJRUtYMvyXAgxUPW2kbUibumvV9LiUQAznJOFyeYclzSJMMg==}
+  node-forge@1.4.5:
+    resolution: {integrity: sha512-z5BfO63F15VDXH2JaidFCClCyILPNIKoy1IewBTLXecAmQGNsSGbepQR+jOpam3QXvs94vj1VP6j6i4QtOojmA==}
     engines: {node: '>= 6.13.0'}
 
   node-int64@0.4.0:
@@ -13561,7 +13561,7 @@ snapshots:
       glob: 14.0.7
       lan-network: 0.2.1
       multitars: 1.0.2
-      node-forge: 1.4.4
+      node-forge: 1.4.5
       npm-package-arg: 11.0.3
       ora: 3.4.0
       picomatch: 4.0.7
@@ -13597,7 +13597,7 @@ snapshots:
 
   '@expo/code-signing-certificates@0.0.6':
     dependencies:
-      node-forge: 1.4.4
+      node-forge: 1.4.5
 
   '@expo/config-plugins@57.0.13(typescript@5.9.3)':
     dependencies:
@@ -15938,9 +15938,7 @@ snapshots:
       metro-runtime: 0.84.6
     transitivePeerDependencies:
       - '@babel/core'
-      - bufferutil
       - supports-color
-      - utf-8-validate
 
   '@react-native/normalize-colors@0.86.3': {}
 
@@ -22596,7 +22594,7 @@ snapshots:
     optionalDependencies:
       encoding: 0.1.13
 
-  node-forge@1.4.4: {}
+  node-forge@1.4.5: {}
 
   node-int64@0.4.0: {}
 
