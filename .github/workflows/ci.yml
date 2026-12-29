@@ -28,6 +28,7 @@ jobs:
       landing: ${{ steps.filter.outputs.root == 'true' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.landing == 'true' }}
       desktop: ${{ steps.filter.outputs.root == 'true' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.shared == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.web == 'true' || steps.filter.outputs.desktop == 'true' }}
       mobile: ${{ steps.filter.outputs.root == 'true' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.mobile == 'true' }}
+      server: ${{ steps.filter.outputs.root == 'true' || steps.filter.outputs.ci == 'true' || steps.filter.outputs.contracts == 'true' || steps.filter.outputs.server == 'true' }}
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -73,6 +74,8 @@ jobs:
             server:
               - 'apps/server/**'
               - 'Dockerfile.server'
+              - '.dockerignore'
+              - 'patches/**'
               - 'docker-compose.yml'
             mobile:
               - 'apps/mobile/**'
@@ -346,10 +349,79 @@ jobs:
           retention-days: 7
           if-no-files-found: ignore
 
+  # The image Coolify builds and deploys from master. Booting it matters as much
+  # as building it: a package missing from the production install only fails when
+  # the server starts, and the server connects to its database on startup.
+  server-image:
+    name: Server Image
+    needs: [changes]
+    if: needs.changes.outputs.server == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: shiranami
+          POSTGRES_PASSWORD: shiranami
+          POSTGRES_DB: shiranami_share
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U shiranami -d shiranami_share"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -f Dockerfile.server -t shiranami-server:ci .
+
+      - name: Start server
+        run: |
+          docker run -d --name server --network host \
+            -e DATABASE_URL=postgresql://shiranami:shiranami@localhost:5432/shiranami_share \
+            -e REDIS_URL=redis://localhost:6379 \
+            -e SHARE_BASE_URL=http://localhost:3000 \
+            -e API_KEY=ci-only \
+            shiranami-server:ci
+
+      - name: Wait for the health check
+        run: curl -fsS --retry 30 --retry-delay 1 --retry-all-errors http://localhost:3000/api/health
+
+      - name: Server logs
+        if: always()
+        run: docker logs server
+
   ci-result:
     name: CI Result
     if: always()
-    needs: [lint, typecheck, test, mobile, test-storybook, mock-mode, size, e2e-tauri, landing]
+    needs:
+      [
+        lint,
+        typecheck,
+        test,
+        mobile,
+        test-storybook,
+        mock-mode,
+        size,
+        e2e-tauri,
+        landing,
+        server-image,
+      ]
     runs-on: ubuntu-latest
     steps:
       - name: Check CI outcome
