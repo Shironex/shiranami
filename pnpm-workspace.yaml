@@ -179,6 +179,10 @@ overrides:
   # 8.1.0 (Dec 2), which is ESM only and loaded by the CommonJS consumers
   # through require(esm). Drop once the consumers declare 8.
   'css-what@<8.1.0': 8.1.0
+  # cheerio, its parse5 adapter and stream and @types/jsdom declare parse5 7;
+  # GHSA-wp8c-jm64-5g84 is fixed only in 8.1.1 (Nov 7), ESM only. jsdom
+  # already declares `^8.0.1`.
+  'parse5@>=7 <8.1.1': 8.1.1
   'ip-address@<10.7.4': 10.7.5
   # apps/desktop's @wdio/cli > @wdio/utils > @puppeteer/browsers > proxy-agent >
   # pac-proxy-agent > get-uri pulls basic-ftp@5 (e2e devDep): quadratic-time CPU
