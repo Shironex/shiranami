@@ -73,6 +73,13 @@ static NON_ARTIST_PREFIX: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid")
 });
 
+/// Whether the left half of an `Artist - Title` name is noise, not an artist.
+///
+/// For callers that split on their own terms and only need the word list.
+pub fn is_non_artist_prefix(left: &str) -> bool {
+    NON_ARTIST_PREFIX.is_match(left)
+}
+
 /// Strip search noise from a title.
 ///
 /// If cleaning empties the string, the **original** title is returned — v1 ends
@@ -149,7 +156,7 @@ pub fn split_artist_and_title(title: &str, artist: &str) -> (String, String) {
         return (artist.to_owned(), title.to_owned());
     };
 
-    if NON_ARTIST_PREFIX.is_match(&left) {
+    if is_non_artist_prefix(&left) {
         return (UNKNOWN_ARTIST.to_owned(), right);
     }
     (left, right)
