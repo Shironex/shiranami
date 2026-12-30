@@ -83,6 +83,15 @@ describe('SeekBar', () => {
       playbackState.currentTime = 50;
     });
 
+    it('Shift doubles the arrow step', () => {
+      render(<SeekBar />);
+      const slider = screen.getByRole('slider');
+      fireEvent.keyDown(slider, { key: 'ArrowRight', shiftKey: true });
+      expect(playbackState.seek).toHaveBeenLastCalledWith(60);
+      fireEvent.keyDown(slider, { key: 'ArrowLeft', shiftKey: true });
+      expect(playbackState.seek).toHaveBeenLastCalledWith(40);
+    });
+
     it('Arrow keys seek by the small step', () => {
       render(<SeekBar />);
       const slider = screen.getByRole('slider');
