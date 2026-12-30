@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { toast } from 'sonner';
 import i18n from '@/lib/i18n';
 import { DIALOG_EVENTS } from '@/lib/dialogEvents';
+import { isDialogOpen } from '@/lib/openDialog';
 import { SHORTCUT_ACTION_IDS, bindingMatchesEvent, type ShortcutActionId } from '@/lib/keymap';
 import { usePlaybackStore, currentTimeRef } from '@/stores/usePlaybackStore';
 import { useLibraryStore } from '@/stores/useLibraryStore';
@@ -38,7 +39,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   const tag = target.tagName;
   if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
   if (target.isContentEditable) return true;
-  if (target.closest('[data-radix-portal]')) return true;
   return false;
 }
 
@@ -175,7 +175,6 @@ function matchAction(e: KeyboardEvent): ShortcutActionId | null {
  * cascade rather than a single action.
  */
 function handleEscape(e: KeyboardEvent): void {
-  if (document.querySelector('[data-radix-portal]')) return;
   // Sanctuary sits above everything, so Esc leaves it first.
   const sanctuary = useSanctuaryStore.getState();
   if (sanctuary.sanctuaryActive) {
@@ -207,6 +206,10 @@ function handleEscape(e: KeyboardEvent): void {
 export function useKeyboardShortcuts() {
   useEffect(() => {
     function handler(e: KeyboardEvent) {
+      // Something closer took the key: an overlay closing on Escape, a slider
+      // stepping on an arrow.
+      if (e.defaultPrevented) return;
+
       const mod = e.metaKey || e.ctrlKey;
 
       // --- Modifier-key shortcuts (always work regardless of focus) ---
@@ -237,7 +240,8 @@ export function useKeyboardShortcuts() {
       // there, regardless of which action it is bound to.
       if (e.key === ' ' && e.target instanceof HTMLButtonElement) return;
 
-      if (isEditableTarget(e.target)) return;
+      // Nothing behind an open dialog should play, seek or navigate.
+      if (isEditableTarget(e.target) || isDialogOpen()) return;
 
       const actionId = matchAction(e);
       if (actionId) {
