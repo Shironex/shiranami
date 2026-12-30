@@ -34,7 +34,10 @@ export function useDownloadQueueRow({
   const isActive = item.status === 'active' || item.status === 'converting';
   const isCancellable = isActive || item.status === 'queued';
   const isRetryable = item.status === 'error' && onRetry !== undefined;
-  const statusLabel = t(`status.${item.status}`);
+  const songs = item.chapters?.length;
+  const statusLabel = t(
+    songs && item.status === 'converting' ? 'status.splitting' : `status.${item.status}`
+  );
 
   const statusClass = cn(
     item.status === 'done' && 'text-success/80',
@@ -53,6 +56,7 @@ export function useDownloadQueueRow({
     downloadStatus: toDownloadStatus(item.status),
     statusLabel,
     statusClass,
+    songsSuffix: songs && !errorSuffix ? ` · ${t('songs', { ns: 'search', count: songs })}` : '',
     errorSuffix,
     buttonTitle: item.status === 'error' ? item.error : undefined,
     isActive,

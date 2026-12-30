@@ -12,6 +12,7 @@ export default function DownloadQueueRow({ item, onCancel, onRetry }: IDownloadQ
     downloadStatus,
     statusLabel,
     statusClass,
+    songsSuffix,
     errorSuffix,
     buttonTitle,
     isActive,
@@ -50,6 +51,7 @@ export default function DownloadQueueRow({ item, onCancel, onRetry }: IDownloadQ
         <p className="text-sm font-medium text-foreground truncate">{item.title}</p>
         <p className={cn('text-xs truncate mt-0.5 text-muted-foreground', statusClass)}>
           {statusLabel}
+          {songsSuffix}
           {errorSuffix}
         </p>
       </div>

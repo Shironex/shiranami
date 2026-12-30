@@ -9,6 +9,7 @@
     "queued": "Oczekuje",
     "active": "Pobieranie",
     "converting": "Konwertowanie",
+    "splitting": "Dzielenie",
     "done": "Pobrano",
     "error": "Niepowodzenie",
     "canceled": "Anulowano"

@@ -102,4 +102,18 @@ describe('DownloadQueueRow', () => {
     rerender(<DownloadQueueRow item={makeItem({ status: 'error' })} onCancel={vi.fn()} />);
     expect(screen.queryByRole('button', { name: /Retry download of/ })).toBeNull();
   });
+
+  it('says how many songs a split video becomes', () => {
+    const chapters = [1, 2].map(index => ({ index, title: '', startMs: 0, endMs: 1 }));
+    const row = (status: DownloadQueueItem['status'], error?: string) => (
+      <DownloadQueueRow item={makeItem({ status, error, chapters })} onCancel={vi.fn()} />
+    );
+
+    const { rerender } = render(row('active'));
+    expect(screen.getByText('Downloading · 2 songs')).toBeInTheDocument();
+    rerender(row('converting'));
+    expect(screen.getByText('Splitting · 2 songs')).toBeInTheDocument();
+    rerender(row('error', 'no space left'));
+    expect(screen.getByText('Failed: no space left')).toBeInTheDocument();
+  });
 });

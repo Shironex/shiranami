@@ -19,6 +19,8 @@ export interface IDownloadQueueRowView {
   readonly statusLabel: string;
   /** Tailwind class for the status text color, derived from the lifecycle status. */
   readonly statusClass: string;
+  /** Trailing " · N songs" for a video that is saved as separate songs. */
+  readonly songsSuffix: string;
   /** Trailing ": <error>" appended to the status line when the download failed. */
   readonly errorSuffix: string;
   /** Tooltip for the status glyph button — the raw error message on failure. */

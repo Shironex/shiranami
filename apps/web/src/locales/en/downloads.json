@@ -9,6 +9,7 @@
     "queued": "Waiting",
     "active": "Downloading",
     "converting": "Converting",
+    "splitting": "Splitting",
     "done": "Downloaded",
     "error": "Failed",
     "canceled": "Canceled"
