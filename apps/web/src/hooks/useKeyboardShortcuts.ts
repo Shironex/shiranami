@@ -239,6 +239,10 @@ export function useKeyboardShortcuts() {
 
       if (isEditableTarget(e.target)) return;
 
+      // The focused control already used this key: arrows that move a slider
+      // must not also seek the song. Escape has its own cascade below.
+      if (e.defaultPrevented && e.key !== 'Escape') return;
+
       const actionId = matchAction(e);
       if (actionId) {
         e.preventDefault();

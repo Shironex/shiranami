@@ -184,6 +184,21 @@ describe('useKeyboardShortcuts', () => {
     });
   });
 
+  it('leaves an arrow key alone when the focused control already used it', () => {
+    setup();
+    const seekSpy = vi.spyOn(usePlaybackStore.getState(), 'seek');
+    const slider = document.createElement('span');
+    slider.addEventListener('keydown', e => e.preventDefault());
+    document.body.append(slider);
+
+    pressKey('ArrowRight', {}, slider);
+    pressKey('ArrowUp', {}, slider);
+    slider.remove();
+
+    expect(seekSpy).not.toHaveBeenCalled();
+    expect(usePlaybackStore.getState().volume).toBe(0.5);
+  });
+
   // --- Volume ---
 
   describe('ArrowUp / ArrowDown - volume', () => {
