@@ -42,7 +42,7 @@
   "chapters": {
     "title": "One file or separate songs?",
     "description": "This video has {{count}} chapters. As separate songs, only the ticked ones are saved.",
-    "needsFfmpeg": "This video has {{count}} chapters, but saving them as separate songs needs ffmpeg. You can install it in Settings, under Downloads.",
+    "needsFfmpeg": "This video has {{count}} chapters, but saving them as separate songs needs Shiranami's own ffmpeg, even if your computer already has one. You can install it in Settings, under Downloads.",
     "untitled": "Chapter {{index}}",
     "oneFile": "Save as one file",
     "save_one": "Save {{count}} song",

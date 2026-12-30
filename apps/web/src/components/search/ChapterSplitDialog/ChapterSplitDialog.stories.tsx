@@ -104,7 +104,7 @@ export const WithoutFfmpeg: Story = {
   parameters: { prompt: makePrompt({ canSplit: false }) },
   play: async () => {
     const view = await dialog();
-    await expect(view.getByText(/needs ffmpeg/)).toBeInTheDocument();
+    await expect(view.getByText(/own ffmpeg/)).toBeInTheDocument();
     await expect(view.queryByRole('checkbox')).not.toBeInTheDocument();
     await expect(view.queryByRole('button', { name: /songs/ })).not.toBeInTheDocument();
   },

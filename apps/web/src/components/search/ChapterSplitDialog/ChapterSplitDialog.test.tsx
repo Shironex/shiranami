@@ -79,7 +79,7 @@ describe('ChapterSplitDialog', () => {
 
   it('offers one file only when songs cannot be cut', () => {
     ask({ canSplit: false });
-    expect(screen.getByText(/needs ffmpeg/)).toBeInTheDocument();
+    expect(screen.getByText(/own ffmpeg/)).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByRole('button', { name: /songs/ })).toBeNull();
   });

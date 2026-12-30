@@ -44,7 +44,7 @@
   "chapters": {
     "title": "Jeden plik czy osobne utwory?",
     "description": "Liczba rozdziałów w tym filmie: {{count}}. Jako osobne utwory zapiszą się tylko zaznaczone.",
-    "needsFfmpeg": "Liczba rozdziałów w tym filmie: {{count}}. Zapisanie ich jako osobnych utworów wymaga ffmpeg, który zainstalujesz w Ustawieniach, w sekcji Pobieranie.",
+    "needsFfmpeg": "Liczba rozdziałów w tym filmie: {{count}}. Zapisanie ich jako osobnych utworów wymaga ffmpeg zainstalowanego przez Shiranami, nawet jeśli masz już własny. Zainstalujesz go w Ustawieniach, w sekcji Pobieranie.",
     "untitled": "Rozdział {{index}}",
     "oneFile": "Zapisz jako jeden plik",
     "save_one": "Zapisz {{count}} utwór",
