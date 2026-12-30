@@ -59,6 +59,7 @@
   "failedSaveSettings": "Nie udało się zapisać ustawień",
   "previewFailed": "Nie udało się odtworzyć podglądu: {{error}}",
   "downloaded": "Pobrano: {{title}}",
+  "songsNotImported": "Liczba utworów, których nie dodano do biblioteki: {{count}}",
   "trackAlreadyInLibrary": "Utwór jest już w bibliotece",
   "downloadFailed": "Pobieranie nie powiodło się: {{error}}",
   "failedQueueDownload": "Nie udało się dodać utworu do kolejki pobierania",

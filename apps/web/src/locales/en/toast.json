@@ -55,6 +55,7 @@
   "failedSaveSettings": "Failed to save settings",
   "previewFailed": "Preview failed: {{error}}",
   "downloaded": "Downloaded: {{title}}",
+  "songsNotImported": "Songs that could not be added to the library: {{count}}",
   "trackAlreadyInLibrary": "Track already in library",
   "downloadFailed": "Download failed: {{error}}",
   "failedQueueDownload": "Couldn't add the track to the download queue",
