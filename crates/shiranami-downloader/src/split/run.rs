@@ -303,8 +303,13 @@ async fn cut_all<'c>(
             let (Some(chapter), Some(ranges)) = (chapters.get(at), kept.get(at)) else {
                 break;
             };
-            // Never closed, so this only ever waits.
-            let _permit = CUTS.acquire().await;
+            // Never closed, so this only ever waits: for minutes when another
+            // split has every slot, which must not make cancelling slow.
+            let _permit = tokio::select! {
+                biased;
+                () = stop.cancelled() => break,
+                permit = CUTS.acquire() => permit,
+            };
             match cutter.cut(chapter, ranges, &stop).await {
                 Ok(Some(path)) => lock(&songs).push((chapter, path)),
                 Ok(None) => {}

@@ -9,6 +9,7 @@ mod support;
 
 use std::collections::BTreeSet;
 use std::path::Path;
+use std::time::Duration;
 
 use shiranami_core::models::{DownloadChapter, DownloadProgressStatus};
 use shiranami_downloader::download::{DownloadFailure, DownloadRunner};
@@ -168,6 +169,44 @@ async fn cancelling_while_cutting_leaves_the_downloads_folder_untouched() {
 
     assert!(matches!(failure, DownloadFailure::Cancelled));
     assert!(bench.is_untouched());
+}
+
+/// The slots for cutting are shared, so another mix can hold all of them.
+#[tokio::test]
+async fn cancelling_does_not_wait_for_a_free_slot() {
+    let busy = Bench::new(Tools {
+        endless: true,
+        ..Tools::default()
+    });
+    let waiting = Bench::new(Tools::default());
+    let (stop_busy, stop_waiting) = (CancellationToken::new(), CancellationToken::new());
+    let chapters = chapters(&["a", "b", "c"]);
+
+    let holds_every_slot = busy.split("Mix", &chapters, false, &stop_busy);
+    let has_to_wait = async {
+        while busy.tools.cuts().len() < 3 {
+            tokio::task::yield_now().await;
+        }
+        let cancelled = async {
+            while waiting.tools.runs().is_empty() {
+                tokio::task::yield_now().await;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            assert!(waiting.tools.cuts().is_empty(), "it has no slot");
+            stop_waiting.cancel();
+        };
+        let split = waiting.split("Mix", &chapters, false, &stop_waiting);
+        let ended = tokio::time::timeout(Duration::from_secs(2), async {
+            tokio::join!(split, cancelled).0
+        })
+        .await;
+        stop_busy.cancel();
+        ended
+    };
+
+    let (_, ended) = tokio::join!(holds_every_slot, has_to_wait);
+    let failure = ended.expect("at once").expect_err("cancelled");
+    assert!(matches!(failure, DownloadFailure::Cancelled));
 }
 
 #[tokio::test]

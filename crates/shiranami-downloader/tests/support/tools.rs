@@ -35,6 +35,8 @@ pub(crate) struct Tools {
     pub(crate) failing_cut: Option<usize>,
     /// Cancelled during this cut, counted from 1.
     pub(crate) cancel_at: Option<(usize, CancellationToken)>,
+    /// Every cut goes on until it is cancelled.
+    pub(crate) endless: bool,
     /// Songs with these numbers come out empty.
     pub(crate) silent: BTreeSet<u32>,
     pub(crate) runs: Mutex<Vec<Vec<String>>>,
@@ -46,6 +48,7 @@ impl Default for Tools {
             service: Service::Answers,
             failing_cut: None,
             cancel_at: None,
+            endless: false,
             silent: BTreeSet::new(),
             runs: Mutex::default(),
         }
@@ -138,6 +141,11 @@ impl ProcessRunner for Tools {
             .push(spec.args.clone());
         if spec.program.ends_with("yt-dlp") {
             return Ok(self.yt_dlp(&spec.args));
+        }
+
+        if self.endless {
+            cancel.cancelled().await;
+            return Err(ProcessError::Cancelled);
         }
 
         let output = spec.args.last().expect("an output");
