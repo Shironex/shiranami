@@ -257,6 +257,8 @@ function createElectronAPIMock(): ElectronAPI {
       search: asyncFn([]),
       download: asyncFn(''),
       enqueueDownload: asyncFn(''),
+      findChapters: asyncFn({ chapters: [], owned: [], canSplit: true }),
+      cancelFindChapters: asyncFn(undefined),
       cancelDownload: asyncFn(undefined),
       cancelAllDownloads: asyncFn(undefined),
       retryDownload: asyncFn(undefined),

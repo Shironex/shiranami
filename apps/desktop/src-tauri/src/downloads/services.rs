@@ -20,10 +20,13 @@
 //! modal — a second extraction means the user typed a new URL, and leaving four
 //! yt-dlp searches running for a playlist nobody will see is the actual bug.
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
+use shiranami_core::models::DownloadChapter;
 use shiranami_downloader::bin::{FfmpegManager, Platform, Tools, YtDlpManager};
+use shiranami_downloader::chapters;
 use shiranami_downloader::download::{DownloadRunner, YtDlpDownloader};
 use shiranami_downloader::extract::PlaylistExtractor;
 use shiranami_downloader::search::SearchService;
@@ -42,6 +45,12 @@ pub struct DownloaderServices {
     /// controller. `CancellationToken` is a cheap clonable handle with no
     /// equality of its own, so pointer identity is what reproduces that check.
     extraction: Mutex<Option<Arc<CancellationToken>>>,
+    processes: Arc<dyn ProcessRunner>,
+    yt_dlp_path: PathBuf,
+    /// What a split needs on disk.
+    ffmpeg_pair: [PathBuf; 2],
+    /// The chapter lookups in flight, by the id the renderer gave each.
+    chapter_lookups: Mutex<HashMap<String, CancellationToken>>,
 }
 
 impl DownloaderServices {
@@ -89,12 +98,47 @@ impl DownloaderServices {
             extractor: PlaylistExtractor::new(
                 Arc::clone(&processes),
                 Arc::clone(&http),
-                yt_dlp_path,
+                yt_dlp_path.clone(),
             ),
+            yt_dlp_path,
+            ffmpeg_pair: [ffmpeg.ffmpeg_path(), ffmpeg.ffprobe_path()],
             tools: Tools::new(ytdlp, ffmpeg),
             downloader,
             extraction: Mutex::new(None),
+            processes,
+            chapter_lookups: Mutex::default(),
         }
+    }
+
+    /// Look for the chapters of the video at `url`.
+    ///
+    /// `lookup` names this run for [`Self::cancel_chapters`].
+    ///
+    /// # Errors
+    ///
+    /// When yt-dlp cannot read the video, is cancelled, or takes too long.
+    pub async fn find_chapters(
+        &self,
+        lookup: &str,
+        url: &str,
+    ) -> shiranami_downloader::Result<Vec<DownloadChapter>> {
+        let token = CancellationToken::new();
+        lock(&self.chapter_lookups).insert(lookup.to_owned(), token.clone());
+        let found = chapters::find(&*self.processes, &self.yt_dlp_path, url, &token).await;
+        lock(&self.chapter_lookups).remove(lookup);
+        found
+    }
+
+    /// Stop a lookup. A no-op when it already ended.
+    pub fn cancel_chapters(&self, lookup: &str) {
+        if let Some(token) = lock(&self.chapter_lookups).remove(lookup) {
+            token.cancel();
+        }
+    }
+
+    /// Whether the ffmpeg pair a split needs is installed.
+    pub fn can_split(&self) -> bool {
+        self.ffmpeg_pair.iter().all(|tool| tool.is_file())
     }
 
     /// The yt-dlp and ffmpeg managers.

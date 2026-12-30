@@ -176,6 +176,9 @@ export const IPC_CHANNELS = {
     installDependencies: 'downloader:install-dependencies',
     // Automatic yt-dlp and ffmpeg updates (v2-only): the persisted record.
     getAutoUpdateStatus: 'downloader:get-auto-update-status',
+    // Chapters of a long video, asked for before it is downloaded (v2-only).
+    findChapters: 'downloader:find-chapters',
+    cancelFindChapters: 'downloader:cancel-find-chapters',
     // Download-queue manager (persisted main-process queue with concurrency).
     enqueue: 'downloader:queue-enqueue',
     cancel: 'downloader:queue-cancel',
@@ -383,6 +386,8 @@ export const V2_ONLY_CHANNELS = [
   'doctor:progress',
   'downloader:queue-retry',
   'downloader:queue-retry-all',
+  'downloader:find-chapters',
+  'downloader:cancel-find-chapters',
   'companion:get-state',
   'companion:set-name',
   'companion:set-species',
