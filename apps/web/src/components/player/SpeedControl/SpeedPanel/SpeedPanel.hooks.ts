@@ -45,15 +45,23 @@ function useSpeedDraft() {
     [settle]
   );
 
-  // Closing the panel right after a change still applies it.
-  useEffect(() => () => settle(true), [settle]);
+  const apply = useCallback(() => settle(true), [settle]);
 
-  return { speed: draft ?? speed, change, discard: () => settle(false) };
+  // Closing the panel, or the app, right after a change still applies it.
+  useEffect(() => {
+    window.addEventListener('pagehide', apply);
+    return () => {
+      window.removeEventListener('pagehide', apply);
+      apply();
+    };
+  }, [apply]);
+
+  return { speed: draft ?? speed, change, apply, discard: () => settle(false) };
 }
 
 export function useSpeedPanel(): ISpeedPanelView {
   const { t, i18n } = useTranslation('player');
-  const { speed, change, discard } = useSpeedDraft();
+  const { speed, change, apply, discard } = useSpeedDraft();
   const reverb = useSpeedStore(s => s.reverb);
   const setReverb = useSpeedStore(s => s.setReverb);
   const applyPreset = useSpeedStore(s => s.applyPreset);
@@ -78,6 +86,7 @@ export function useSpeedPanel(): ISpeedPanelView {
         step: SPEED_STEP,
         centered: true,
         onChange: change,
+        onRelease: apply,
       },
       {
         id: 'reverb',

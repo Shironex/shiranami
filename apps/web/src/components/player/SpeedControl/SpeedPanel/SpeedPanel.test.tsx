@@ -89,6 +89,22 @@ describe('SpeedPanel', () => {
       unsubscribe();
     });
 
+    it('applies a change at once when the pointer lets go', () => {
+      render(<SpeedPanel />);
+      slide(3);
+      fireEvent.pointerUp(screen.getByRole('slider', { name: 'Speed' }));
+
+      expect(useSpeedStore.getState().speed).toBe(0.97);
+    });
+
+    it('applies a change the app was quit on', () => {
+      render(<SpeedPanel />);
+      slide(3);
+      window.dispatchEvent(new Event('pagehide'));
+
+      expect(useSpeedStore.getState().speed).toBe(0.97);
+    });
+
     it('applies a change the panel was closed on', () => {
       const { unmount } = render(<SpeedPanel />);
       slide(3);

@@ -20,6 +20,8 @@ export interface ISpeedSliderRow {
   /** Marks the slider's middle, where the speed is normal. */
   readonly centered: boolean;
   readonly onChange: (value: number) => void;
+  /** The pointer let go of the slider: nothing more is coming. */
+  readonly onRelease?: () => void;
 }
 
 /** View model for the speed popover's content. */

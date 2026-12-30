@@ -39,6 +39,7 @@ export default function SpeedPanel() {
           step={row.step}
           value={[row.value]}
           onValueChange={([value]) => row.onChange(value)}
+          onPointerUp={row.onRelease}
           aria-label={row.label}
           aria-valuetext={row.valueLabel}
           className="h-6 py-0"
