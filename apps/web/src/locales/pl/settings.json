@@ -903,7 +903,8 @@
     },
     "cutTalk": {
       "label": "Wycinaj mowę, reklamy i zakończenia",
-      "description": "Aby je znaleźć, przy każdym pobraniu z YouTube aplikacja wysyła krótki kod, wspólny dla wielu filmów, do SponsorBlock, publicznej bazy takich fragmentów."
+      "description": "Aby je znaleźć, przy każdym pobraniu z YouTube aplikacja wysyła krótki kod, wspólny dla wielu filmów, do SponsorBlock, publicznej bazy takich fragmentów.",
+      "needsFfmpeg": "Zacznie działać, gdy powyżej zainstalujesz ffmpeg."
     }
   },
   "upd": {

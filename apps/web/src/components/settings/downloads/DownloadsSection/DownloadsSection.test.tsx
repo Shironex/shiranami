@@ -136,4 +136,14 @@ describe('DownloadsSection', () => {
     rerender(<DownloadsSection />);
     expect(cut()).toBeChecked();
   });
+
+  it('says that cutting talk waits for ffmpeg, only while there is none', () => {
+    settings.value = makeSettings();
+    const { rerender } = render(<DownloadsSection />);
+    expect(screen.queryByText(/once ffmpeg is installed/)).toBeNull();
+
+    settings.value = makeSettings({ ffmpegInstalled: false });
+    rerender(<DownloadsSection />);
+    expect(screen.getByText(/SponsorBlock.*once ffmpeg is installed/)).toBeInTheDocument();
+  });
 });

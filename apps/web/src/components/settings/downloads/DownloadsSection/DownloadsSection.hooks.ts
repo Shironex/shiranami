@@ -84,7 +84,9 @@ export function useDownloadsSection(): IDownloadsSectionView {
     },
     cutTalk: {
       label: t('dl.cutTalk.label'),
-      description: t('dl.cutTalk.description'),
+      description: s.ffmpegInstalled
+        ? t('dl.cutTalk.description')
+        : `${t('dl.cutTalk.description')} ${t('dl.cutTalk.needsFfmpeg')}`,
       checked: settings.data?.[CUT_NON_MUSIC_FIELD] === true,
       disabled: settings.data === undefined,
       onCheckedChange: checked => updateSettings.mutate({ [CUT_NON_MUSIC_FIELD]: checked }),

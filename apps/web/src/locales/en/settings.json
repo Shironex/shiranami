@@ -879,7 +879,8 @@
     },
     "cutTalk": {
       "label": "Cut talk, ads and outros",
-      "description": "To find them, each YouTube download sends a short code that many videos share to SponsorBlock, a public database of such parts."
+      "description": "To find them, each YouTube download sends a short code that many videos share to SponsorBlock, a public database of such parts.",
+      "needsFfmpeg": "This starts working once ffmpeg is installed above."
     }
   },
   "upd": {
