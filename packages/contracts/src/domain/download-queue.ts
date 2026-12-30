@@ -18,6 +18,28 @@ export type DownloadQueueStatus =
   | 'error' // yt-dlp failed
   | 'canceled'; // user cancelled (distinct from error)
 
+/** One chapter of a long video, as one song of a split download. */
+export interface DownloadChapter {
+  /** Position in the video, from 1. Stays the same when only some are saved. */
+  index: number;
+  /** The title the uploader gave it. Untrusted, and empty when there is none. */
+  title: string;
+  startMs: number;
+  endMs: number;
+  /** The file it became. Set only once the split is done. */
+  filePath?: string | null;
+}
+
+/** What looking for chapters before a download found. */
+export interface ChapterLookup {
+  /** In order; empty when there is nothing to split. */
+  chapters: DownloadChapter[];
+  /** Indexes of the chapters the library already holds. */
+  owned: number[];
+  /** Whether splitting can run here. It needs ffmpeg. */
+  canSplit: boolean;
+}
+
 export interface DownloadQueueItem {
   /** Canonical identity. Generated at enqueue (randomUUID). */
   id: string;
@@ -50,6 +72,10 @@ export interface DownloadQueueItem {
    */
   batchSourceTitle?: string | null;
   batchCreatePlaylist?: boolean;
+  /** The chapters being saved as separate songs. Absent for one file. */
+  chapters?: DownloadChapter[] | null;
+  /** How many of its songs an import left out of the library. */
+  unimported?: number | null;
   /** Timestamps (ms epoch) for ordering + clear-completed. */
   enqueuedAt: number;
   startedAt?: number;
@@ -74,4 +100,6 @@ export interface EnqueueDownloadInput {
   /** Batch intent (see `DownloadQueueItem`) — required together with `batchId`. */
   batchSourceTitle?: string | null;
   batchCreatePlaylist?: boolean;
+  /** The chapters to save as separate songs. Absent means one file. */
+  chapters?: DownloadChapter[] | null;
 }

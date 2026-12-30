@@ -1,5 +1,5 @@
-//! `downloader:*` — twenty-five channels: twenty-three ported from
-//! `apps/desktop/src/main/ipc/downloader.ts`, plus v2's two retry channels.
+//! `downloader:*`: twenty-seven channels, twenty-two of them ported from
+//! `apps/desktop/src/main/ipc/downloader.ts`, plus v2's own.
 //!
 //! The largest namespace in the surface after `db:tracks`, and the one with the
 //! most going on behind it: two managed binaries, a search path, a queue with
@@ -11,7 +11,7 @@
 //! # A folder, not a file
 //!
 //! `lint:meta`'s `rust-module-shape` caps a module at 400 code lines, and
-//! twenty-five commands with their tests are well past it. The split is by
+//! twenty-seven commands with their tests are well past it. The split is by
 //! what the commands *talk to*, which is also how they group in v1's file:
 //!
 //! | Module        | Channels | Talks to                                    |
@@ -19,6 +19,7 @@
 //! | [`location`]  | 2        | the settings store and `location`           |
 //! | [`tools`]     | 9        | `bin::Tools`, the two binary managers       |
 //! | [`auto_update`] | 1      | the automatic tool-update record (v2-only)  |
+//! | [`chapters`]  | 2        | `chapters::find`, for long videos (v2-only) |
 //! | [`fetch`]     | 4        | `SearchService`, `DownloadRunner`           |
 //! | [`queue`]     | 10       | `queue::DownloadQueue`                      |
 //!
@@ -59,6 +60,7 @@
 // so a re-exported path fails to resolve with an error naming a symbol nobody
 // wrote. [`list`] therefore spells the defining module in every path.
 pub mod auto_update;
+pub mod chapters;
 pub mod fetch;
 pub mod location;
 pub mod queue;

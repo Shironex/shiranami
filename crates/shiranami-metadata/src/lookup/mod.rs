@@ -12,7 +12,7 @@ pub mod itunes;
 pub mod model;
 pub mod orchestrate;
 
-pub use clean::{clean_title_for_search, split_artist_and_title};
+pub use clean::{clean_title_for_search, is_non_artist_prefix, split_artist_and_title};
 pub use itunes::MIN_CONFIDENCE;
 pub use model::{LookupSource, MetadataLookupResult};
 pub use orchestrate::{FallbackFuture, FallbackMatch, LookupFallback, download_cover, lookup};

@@ -1,12 +1,14 @@
 //! The real [`ProcessRunner`], over `tokio::process`.
 //!
-//! Five hardening decisions live here, three of them ported and two new:
+//! Six hardening decisions live here, three of them ported and three new:
 //!
 //! - **No shell, ever.** `Command` takes an argv array, so there is no quoting
 //!   layer for a video title with a `;` in it to escape from.
 //! - **`kill_on_drop(true)` on every child** (architecture §2.3, R20). Windows
 //!   does not clean up orphans the way a Unix process group does, and a yt-dlp
 //!   left running after the app quits keeps writing into the downloads folder.
+//! - **A child is killed with everything it started** (see [`super::family`]).
+//!   yt-dlp's launcher is not the process that downloads.
 //! - **`stdin` is `/dev/null`.** v1 inherited it. A child that decides to prompt
 //!   — yt-dlp does, for some extractor logins — then blocks forever on a
 //!   terminal nobody is watching. Nightcore's known "implicit stdin-EOF
@@ -25,6 +27,7 @@ use tokio::io::AsyncReadExt;
 use tokio::process::{Child, Command};
 use tokio_util::sync::CancellationToken;
 
+use crate::spawn::family::{self, Family};
 use crate::spawn::runner::{
     Capture, LineSink, ProcessError, ProcessOutput, ProcessRunner, ProcessSpec, accumulate,
 };
@@ -69,6 +72,7 @@ impl ProcessRunner for TokioRunner {
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .kill_on_drop(true);
+        family::prepare(&mut command);
 
         // CREATE_NO_WINDOW. A console-subsystem child spawned from a GUI
         // parent allocates its own console on Windows, so without this flag
@@ -82,6 +86,7 @@ impl ProcessRunner for TokioRunner {
             program: spec.program.clone(),
             source,
         })?;
+        let mut family = Family::of(&child);
 
         tracing::debug!(
             program = %spec.program.display(),
@@ -91,18 +96,16 @@ impl ProcessRunner for TokioRunner {
 
         let outcome = wait_for(&mut child, &spec, lines, cancel).await;
 
-        if outcome.as_ref().err().is_some_and(|error| {
-            matches!(
-                error,
-                ProcessError::Cancelled | ProcessError::Timeout { .. }
-            )
-        }) {
+        if outcome.is_err() {
             // `kill_on_drop` would do this when `child` falls out of scope, but
             // doing it here makes the kill part of the call rather than part of
             // the caller's stack unwinding, and reaps the zombie before we
             // return instead of on a background task.
+            drop(family);
             let _ = child.start_kill();
             let _ = child.wait().await;
+        } else {
+            family.release();
         }
 
         outcome

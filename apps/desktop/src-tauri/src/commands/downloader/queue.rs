@@ -40,12 +40,16 @@
 //! yet, which after a restart is a downloaded file nothing will ever add to the
 //! library.
 
-use shiranami_core::models::{DownloadQueueSnapshot, EnqueueDownloadInput};
+use shiranami_core::models::{
+    DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot, EnqueueDownloadInput,
+};
+use shiranami_db::repo::{chapter_tracks, tracks};
+use shiranami_downloader::chapters::MOST_CHAPTERS;
 use shiranami_net::url_safety::is_http_url;
 use tauri::State;
 
 use super::deferred::queue;
-use crate::error::{CommandResult, bad_request};
+use crate::error::{CommandResult, WireResultExt as _, bad_request};
 use crate::state::AppState;
 
 /// `downloader:queue-enqueue` — add one item, answering its generated id.
@@ -136,14 +140,86 @@ pub async fn downloader_queue_resume(state: State<'_, AppState>) -> CommandResul
 }
 
 /// `downloader:queue-mark-imported` — drop rows the renderer has imported.
+///
+/// A split is only dropped once every song of it is in the library.
 #[tauri::command]
 #[specta::specta]
 pub async fn downloader_queue_mark_imported(
     state: State<'_, AppState>,
     ids: Vec<String>,
 ) -> CommandResult<()> {
-    queue(&state)?.mark_imported(&ids).await;
+    let queue = queue(&state)?;
+    let left_out = settle_songs(&state, &queue.snapshot(), &ids).await;
+    let done: Vec<String> = ids
+        .into_iter()
+        .filter(|id| !left_out.iter().any(|(unfinished, _)| unfinished == id))
+        .collect();
+    queue.mark_imported(&done).await;
+    queue.mark_unimported(&left_out).await;
     Ok(())
+}
+
+/// Remember which mix the imported songs of these splits came from, and say
+/// which splits have songs left to import, and how many.
+///
+/// Here because this is the one moment when the songs are in the library and
+/// the queue still knows their chapters. The library is asked, not the
+/// renderer, so one song that failed does not cost the others their record.
+async fn settle_songs(
+    state: &AppState,
+    snapshot: &DownloadQueueSnapshot,
+    ids: &[String],
+) -> Vec<(String, u32)> {
+    let mut left_out = Vec::new();
+    for item in snapshot.items.iter().filter(|item| ids.contains(&item.id)) {
+        let Some(songs) = &item.chapters else {
+            continue;
+        };
+        let paths: Vec<String> = songs
+            .iter()
+            .filter_map(|song| song.file_path.clone())
+            .collect();
+        let missing = match missing_after_recording(state, item, songs, &paths).await {
+            Ok(missing) => missing,
+            Err(error) => {
+                tracing::warn!(%error.message, "could not see which songs of a mix were imported");
+                paths
+            }
+        };
+        let mut count = 0;
+        for path in missing {
+            // One that was deleted meanwhile is not worth waiting for.
+            count += u32::from(tokio::fs::try_exists(&path).await.unwrap_or(true));
+        }
+        if count > 0 {
+            left_out.push((item.id.clone(), count));
+        }
+    }
+    left_out
+}
+
+/// Record the songs the library holds, and return the paths it does not.
+///
+/// Failing to record only loses the "in your library" marks, so it must not
+/// keep a finished row in the queue.
+async fn missing_after_recording(
+    state: &AppState,
+    item: &DownloadQueueItem,
+    songs: &[DownloadChapter],
+    paths: &[String],
+) -> CommandResult<Vec<String>> {
+    let mut conn = state.conn().await?;
+    if let Some(youtube_id) = &item.youtube_id
+        && let Err(error) = chapter_tracks::record(&mut conn, youtube_id, songs).await
+    {
+        tracing::warn!(%error, "could not record where the songs of a mix came from");
+    }
+    let held = tracks::exists_many(&mut conn, paths).await.wire()?;
+    Ok(paths
+        .iter()
+        .filter(|path| !held.contains(path))
+        .cloned()
+        .collect())
 }
 
 /// `downloader:queue-get` — the whole queue, for a renderer that just mounted.
@@ -173,6 +249,12 @@ fn validate_enqueue(input: &EnqueueDownloadInput) -> CommandResult<()> {
             },
         ));
     }
+    if let Some(chapters) = &input.chapters {
+        validate_chapters(chapters)?;
+        if input.batch_id.is_some() {
+            return Err(bad_request("a playlist item cannot be split into songs"));
+        }
+    }
     if input.batch_id.is_some() != input.batch_index.is_some() {
         return Err(bad_request(
             "batchId and batchIndex must be provided together",
@@ -182,6 +264,37 @@ fn validate_enqueue(input: &EnqueueDownloadInput) -> CommandResult<()> {
     Ok(())
 }
 
+/// Longest chapter title worth storing. Names are cut far shorter on disk.
+const LONGEST_TITLE_BYTES: usize = 4_096;
+
+/// A split has songs to make, every one with a length and a number of its own.
+///
+/// `file_path` is the queue's answer, never the renderer's question: the import
+/// reads those paths back.
+fn validate_chapters(chapters: &[DownloadChapter]) -> CommandResult<()> {
+    if chapters.is_empty() || chapters.len() > MOST_CHAPTERS {
+        return Err(bad_request("the number of chapters is out of range"));
+    }
+    let mut seen = std::collections::HashSet::new();
+    for chapter in chapters {
+        if chapter.end_ms <= chapter.start_ms
+            || chapter.title.len() > LONGEST_TITLE_BYTES
+            || chapter.file_path.is_some()
+            || !seen.insert(chapter.index)
+        {
+            return Err(bad_request(format!(
+                "chapter {} is not valid",
+                chapter.index
+            )));
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 #[path = "queue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "queue_split_tests.rs"]
+mod split_tests;

@@ -1,3 +1,4 @@
+import type { ISettingsToggleRowProps } from '@/components/settings/SettingsCard';
 import type { IToolAutoUpdatePanelProps } from '@/components/settings/downloads/ToolAutoUpdatePanel';
 
 export interface IDownloadsSectionView {
@@ -56,6 +57,9 @@ export interface IDownloadsSectionView {
   readonly ffmpegLatestText: string | null;
   /** Hint shown beneath the ffmpeg controls (latest vs install hint). */
   readonly ffmpegHint: string;
+
+  /** The SponsorBlock opt-in: cut the parts that are not music. */
+  readonly cutTalk: ISettingsToggleRowProps;
 
   // --- Automatic tool updates ---
   /** Props for the automatic-update opt-in beside the tool rows. */

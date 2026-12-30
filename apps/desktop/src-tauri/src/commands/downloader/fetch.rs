@@ -128,6 +128,9 @@ pub async fn downloader_download(
     let request = DownloadRequest {
         url: opts.url,
         download_dir,
+        title: String::new(),
+        youtube_id: None,
+        cut_talk: crate::downloads::queue::cut_talk(state.settings()),
     };
 
     services
@@ -433,6 +436,9 @@ mod tests {
                 &DownloadRequest {
                     url: "https://youtu.be/abc".to_owned(),
                     download_dir: dir.path().to_path_buf(),
+                    title: String::new(),
+                    youtube_id: None,
+                    cut_talk: false,
                 },
                 &progress,
                 &CancellationToken::new(),

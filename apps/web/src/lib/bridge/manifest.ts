@@ -169,6 +169,8 @@ export const CHANNEL_IMPLEMENTATIONS: Record<IpcChannelName, ChannelPath> = {
   'downloader:install-ffmpeg': ['downloader', 'installFfmpeg'],
   'downloader:install-dependencies': ['downloader', 'installDependencies'],
   'downloader:get-auto-update-status': ['downloader', 'getToolAutoUpdateStatus'],
+  'downloader:find-chapters': ['downloader', 'findChapters'],
+  'downloader:cancel-find-chapters': ['downloader', 'cancelFindChapters'],
   'downloader:queue-enqueue': ['downloader', 'enqueueDownload'],
   'downloader:queue-cancel': ['downloader', 'cancelDownload'],
   'downloader:queue-cancel-all': ['downloader', 'cancelAllDownloads'],

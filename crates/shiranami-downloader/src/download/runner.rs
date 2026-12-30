@@ -37,10 +37,11 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use shiranami_core::models::{DownloadProgress, DownloadProgressStatus};
+use shiranami_core::models::{DownloadChapter, DownloadProgress, DownloadProgressStatus};
 use tokio_util::sync::CancellationToken;
 
 use crate::download::output::{Signal, read_line};
+use crate::download::pull;
 use crate::error::DownloaderError;
 use crate::spawn::runner::LineSink;
 use crate::spawn::{FfmpegAvailability, ProcessError, ProcessRunner, ProcessSpec, args, classify};
@@ -55,6 +56,13 @@ pub struct DownloadRequest {
     pub url: String,
     /// The directory to write into.
     pub download_dir: PathBuf,
+    /// The video's title, which names the folder and album of a split.
+    pub title: String,
+    /// The video's id, when the site has one.
+    pub youtube_id: Option<String>,
+    /// Leave out the parts SponsorBlock says are not music. `false` means it is
+    /// never contacted.
+    pub cut_talk: bool,
 }
 
 /// Why a download did not produce a file.
@@ -95,13 +103,25 @@ pub trait DownloadRunner: Send + Sync {
         progress: &dyn DownloadProgressSink,
         cancel: &CancellationToken,
     ) -> Result<PathBuf, DownloadFailure>;
+
+    /// Download `request` and save `chapters` as separate songs.
+    ///
+    /// Resolves the songs that were written, each with its `file_path`.
+    async fn download_chapters(
+        &self,
+        request: &DownloadRequest,
+        chapters: &[DownloadChapter],
+        progress: &dyn DownloadProgressSink,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<DownloadChapter>, DownloadFailure>;
 }
 
 /// The real runner, over yt-dlp.
 pub struct YtDlpDownloader {
-    processes: std::sync::Arc<dyn ProcessRunner>,
-    yt_dlp_path: PathBuf,
-    ffmpeg: FfmpegAvailability,
+    pub(crate) processes: std::sync::Arc<dyn ProcessRunner>,
+    pub(crate) yt_dlp_path: PathBuf,
+    pub(crate) ffmpeg: FfmpegAvailability,
+    pub(crate) sponsorblock: pull::SponsorBlock,
     /// The first binary of each swap that must not be pending.
     swap_guards: Vec<PathBuf>,
 }
@@ -122,6 +142,7 @@ impl YtDlpDownloader {
             processes,
             yt_dlp_path,
             ffmpeg,
+            sponsorblock: pull::SponsorBlock::default(),
             swap_guards,
         }
     }
@@ -135,15 +156,43 @@ impl YtDlpDownloader {
         }
         false
     }
+
+    /// The ffmpeg to cut with, or `None` when the pair is not installed.
+    ///
+    /// Checked on disk each time: the managed folder is known long before the
+    /// user installs anything into it.
+    pub(crate) fn ffmpeg_program(&self) -> Option<PathBuf> {
+        use crate::bin::layout::{Platform, ffmpeg_path, ffprobe_path};
+
+        match &self.ffmpeg {
+            FfmpegAvailability::Managed(directory) => {
+                let ffmpeg = ffmpeg_path(directory, Platform::HOST);
+                (ffmpeg.is_file() && ffprobe_path(directory, Platform::HOST).is_file())
+                    .then_some(ffmpeg)
+            }
+            FfmpegAvailability::Absent => None,
+        }
+    }
+
+    /// Refuse to run while a tool swap is pending. See the module docs.
+    async fn refuse_pending_swap(&self, url: &str) -> Result<(), DownloadFailure> {
+        if !self.swap_pending().await {
+            return Ok(());
+        }
+        tracing::warn!(url, "a tool swap is still pending; not downloading");
+        Err(DownloadFailure::Failed(DownloaderError::InstallFailed {
+            message: crate::bin::swap::SWAP_PENDING.to_owned(),
+        }))
+    }
 }
 
 /// Accumulates what a running download says about itself.
-struct Observer<'a> {
-    url: &'a str,
-    sink: &'a dyn DownloadProgressSink,
+pub(crate) struct Observer<'a> {
+    pub(crate) url: &'a str,
+    pub(crate) sink: &'a dyn DownloadProgressSink,
     /// A set, ordered, so cleanup is deterministic and a repeated announcement
     /// does not produce a repeated unlink.
-    destinations: Mutex<BTreeSet<String>>,
+    pub(crate) destinations: Mutex<BTreeSet<String>>,
 }
 
 impl Observer<'_> {
@@ -191,23 +240,31 @@ impl DownloadRunner for YtDlpDownloader {
         progress: &dyn DownloadProgressSink,
         cancel: &CancellationToken,
     ) -> Result<PathBuf, DownloadFailure> {
-        if self.swap_pending().await {
-            tracing::warn!(
-                url = request.url,
-                "a tool swap is still pending; not downloading"
-            );
-            let message = crate::bin::swap::SWAP_PENDING;
-            fail(progress, &request.url, message);
-            return Err(DownloadFailure::Failed(DownloaderError::InstallFailed {
-                message: message.to_owned(),
-            }));
+        reported(
+            self.refuse_pending_swap(&request.url).await,
+            progress,
+            &request.url,
+        )?;
+
+        if request.cut_talk && self.sponsorblock.is_well() && self.ffmpeg_program().is_some() {
+            let cut =
+                pull::without_talk(self, &request.url, &request.download_dir, progress, cancel);
+            if let Some(path) = reported(cut.await, progress, &request.url)? {
+                done(progress, &request.url);
+                return Ok(path);
+            }
         }
 
         let output_template = request.download_dir.join("%(title)s.%(ext)s");
         let print_to =
             std::env::temp_dir().join(format!("shiranami-ytdlp-{}.txt", uuid::Uuid::new_v4()));
 
-        let argv = args::download(&request.url, &output_template, &print_to, &self.ffmpeg)
+        // Told to use a folder with no ffmpeg in it, yt-dlp fails.
+        let ffmpeg = match self.ffmpeg_program() {
+            Some(_) => &self.ffmpeg,
+            None => &FfmpegAvailability::Absent,
+        };
+        let argv = args::download(&request.url, &output_template, &print_to, ffmpeg)
             .map_err(DownloadFailure::Failed)?;
 
         let observer = Observer {
@@ -229,6 +286,22 @@ impl DownloadRunner for YtDlpDownloader {
         crate::bin::install::remove_quietly(&print_to).await;
 
         result
+    }
+
+    async fn download_chapters(
+        &self,
+        request: &DownloadRequest,
+        chapters: &[DownloadChapter],
+        progress: &dyn DownloadProgressSink,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<DownloadChapter>, DownloadFailure> {
+        let result = match self.refuse_pending_swap(&request.url).await {
+            Ok(()) => crate::split::split(self, request, chapters, progress, cancel).await,
+            Err(refused) => Err(refused),
+        };
+        let songs = reported(result, progress, &request.url)?;
+        done(progress, &request.url);
+        Ok(songs)
     }
 }
 
@@ -294,15 +367,33 @@ impl YtDlpDownloader {
         };
 
         tracing::info!(path = %path.display(), "downloaded");
-        progress.progress(DownloadProgress {
-            url: request.url.clone(),
-            progress: 100.0,
-            status: DownloadProgressStatus::Done,
-            error: None,
-        });
+        done(progress, &request.url);
 
         Ok(path)
     }
+}
+
+/// Emit the progress event a finished download ends with.
+fn done(progress: &dyn DownloadProgressSink, url: &str) {
+    progress.progress(DownloadProgress {
+        url: url.to_owned(),
+        progress: 100.0,
+        status: DownloadProgressStatus::Done,
+        error: None,
+    });
+}
+
+/// Pass `result` on, telling `progress` when it is a failure. A cancellation is
+/// not one.
+fn reported<T>(
+    result: Result<T, DownloadFailure>,
+    progress: &dyn DownloadProgressSink,
+    url: &str,
+) -> Result<T, DownloadFailure> {
+    if let Err(DownloadFailure::Failed(error)) = &result {
+        fail(progress, url, &error.to_string());
+    }
+    result
 }
 
 /// Emit the error progress event v1 emitted before every rejection.
@@ -331,14 +422,7 @@ async fn clean_up(observer: &Observer<'_>) {
 /// no longer exists reads as no path at all: resolving to a file the importer
 /// would then fail to open turns one clear failure into two confusing ones.
 async fn resolve_written_path(print_to: &Path) -> Option<PathBuf> {
-    let raw = tokio::fs::read_to_string(print_to).await.ok()?;
-
-    let last = raw
-        .split('\n')
-        .map(str::trim)
-        .rfind(|line| !line.is_empty())?;
-
-    let path = PathBuf::from(last);
+    let path = PathBuf::from(last_line(print_to).await?);
     tokio::fs::try_exists(&path)
         .await
         .ok()
@@ -346,153 +430,15 @@ async fn resolve_written_path(print_to: &Path) -> Option<PathBuf> {
         .map(|_| path)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn the_last_printed_path_wins() {
-        let temp = tempfile::tempdir().expect("a temporary directory");
-        let downloaded = temp.path().join("Track.mp3");
-        tokio::fs::write(&downloaded, b"audio")
-            .await
-            .expect("write the downloaded file");
-
-        let print_to = temp.path().join("print.txt");
-        tokio::fs::write(
-            &print_to,
-            format!(
-                "{}\n{}\n\n",
-                temp.path().join("Track.webm").display(),
-                downloaded.display()
-            ),
-        )
-        .await
-        .expect("write the print file");
-
-        assert_eq!(
-            resolve_written_path(&print_to).await,
-            Some(downloaded),
-            "post-processing appends a second line — the last one is the file \
-             that still exists"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_path_that_does_not_exist_resolves_to_nothing() {
-        let temp = tempfile::tempdir().expect("a temporary directory");
-        let print_to = temp.path().join("print.txt");
-        tokio::fs::write(&print_to, "/nowhere/at/all.mp3\n")
-            .await
-            .expect("write the print file");
-
-        assert_eq!(resolve_written_path(&print_to).await, None);
-    }
-
-    #[tokio::test]
-    async fn an_absent_or_empty_print_file_resolves_to_nothing() {
-        let temp = tempfile::tempdir().expect("a temporary directory");
-
-        assert_eq!(
-            resolve_written_path(&temp.path().join("never-written.txt")).await,
-            None
-        );
-
-        let empty = temp.path().join("empty.txt");
-        tokio::fs::write(&empty, "  \n\n")
-            .await
-            .expect("write the print file");
-        assert_eq!(resolve_written_path(&empty).await, None);
-    }
-
-    /// Counts spawns and fails each one, so a test can see whether yt-dlp ran.
-    #[derive(Default)]
-    struct Counting(std::sync::atomic::AtomicUsize);
-
-    #[async_trait::async_trait]
-    impl ProcessRunner for Counting {
-        async fn run(
-            &self,
-            spec: ProcessSpec,
-            _lines: Option<&(dyn LineSink + '_)>,
-            _cancel: &CancellationToken,
-        ) -> Result<crate::spawn::ProcessOutput, ProcessError> {
-            self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            Err(ProcessError::Spawn {
-                program: spec.program,
-                source: std::io::Error::other("not a real yt-dlp"),
-            })
-        }
-    }
-
-    struct Silent;
-
-    impl DownloadProgressSink for Silent {
-        fn progress(&self, _event: DownloadProgress) {}
-    }
-
-    #[tokio::test]
-    async fn a_pending_swap_of_either_tool_refuses_the_download_before_spawning() {
-        let temp = tempfile::tempdir().expect("a temporary directory");
-        let yt_dlp = temp.path().join("yt-dlp");
-        let ffmpeg = temp.path().join("ffmpeg");
-        let request = DownloadRequest {
-            url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ".to_owned(),
-            download_dir: temp.path().to_path_buf(),
-        };
-
-        for pending in [&yt_dlp, &ffmpeg] {
-            let marker = crate::bin::swap::marker_path(pending);
-            tokio::fs::write(&marker, "11")
-                .await
-                .expect("write the marker");
-
-            let processes = std::sync::Arc::new(Counting::default());
-            let runner = YtDlpDownloader::new(
-                std::sync::Arc::clone(&processes) as std::sync::Arc<dyn ProcessRunner>,
-                yt_dlp.clone(),
-                FfmpegAvailability::Managed(temp.path().to_path_buf()),
-                vec![yt_dlp.clone(), ffmpeg.clone()],
-            );
-
-            let outcome = runner
-                .download(&request, &Silent, &CancellationToken::new())
-                .await;
-            let Err(DownloadFailure::Failed(DownloaderError::InstallFailed { message })) = outcome
-            else {
-                panic!("expected the swap refusal, got {outcome:?}");
-            };
-            assert_eq!(message, crate::bin::swap::SWAP_PENDING);
-            assert!(
-                !classify::failure_kind(&message).suggests_outdated_yt_dlp(),
-                "a refusal must not make the updater retry it as a stale yt-dlp"
-            );
-            assert_eq!(
-                processes.0.load(std::sync::atomic::Ordering::SeqCst),
-                0,
-                "{} pending: nothing may spawn",
-                pending.display()
-            );
-
-            tokio::fs::remove_file(&marker)
-                .await
-                .expect("remove the marker");
-        }
-
-        let processes = std::sync::Arc::new(Counting::default());
-        let runner = YtDlpDownloader::new(
-            std::sync::Arc::clone(&processes) as std::sync::Arc<dyn ProcessRunner>,
-            yt_dlp.clone(),
-            FfmpegAvailability::Managed(temp.path().to_path_buf()),
-            vec![yt_dlp, ffmpeg],
-        );
-        let _ = runner
-            .download(&request, &Silent, &CancellationToken::new())
-            .await;
-        assert_eq!(
-            processes.0.load(std::sync::atomic::Ordering::SeqCst),
-            1,
-            "with no swap pending the download runs"
-        );
-    }
+/// The last line yt-dlp printed that says anything.
+pub(crate) async fn last_line(print_to: &Path) -> Option<String> {
+    let raw = tokio::fs::read_to_string(print_to).await.ok()?;
+    raw.lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .map(str::to_owned)
 }
+
+#[cfg(test)]
+#[path = "runner_tests.rs"]
+mod tests;

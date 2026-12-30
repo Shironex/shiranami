@@ -1,7 +1,15 @@
 import { useTranslation } from 'react-i18next';
 import { useDownloadsSettings } from '@/components/settings/downloads/useDownloadsSettings';
 import { useToolAutoUpdate } from '@/components/settings/downloads/useToolAutoUpdate';
+import { useSettingsQuery, useUpdateSettingsMutation } from '@/hooks/queries/useSettings';
 import type { IDownloadsSectionView } from './DownloadsSection.types';
+
+/**
+ * The switch that lets downloads ask SponsorBlock what to cut. A field of the
+ * renderer `settings` blob, which the Rust side reads under the same name
+ * (`downloads::queue::CUT_NON_MUSIC_FIELD`). Off unless it was turned on.
+ */
+export const CUT_NON_MUSIC_FIELD = 'cutNonMusic';
 
 /**
  * Wraps the shared `useDownloadsSettings` hook and binds the `settings`
@@ -13,6 +21,9 @@ export function useDownloadsSection(): IDownloadsSectionView {
   const s = useDownloadsSettings();
   // An automatic update while the card is open refreshes the version rows.
   const autoUpdate = useToolAutoUpdate(s.handleRefresh);
+
+  const settings = useSettingsQuery();
+  const updateSettings = useUpdateSettingsMutation();
 
   const ytdlpInstalledVersionText = s.ytdlpVersion
     ? `v${s.ytdlpVersion}`
@@ -70,6 +81,15 @@ export function useDownloadsSection(): IDownloadsSectionView {
       onEnabledChange: autoUpdate.setEnabled,
       record: autoUpdate.record,
       ffmpegIncluded: autoUpdate.ffmpegIncluded,
+    },
+    cutTalk: {
+      label: t('dl.cutTalk.label'),
+      description: s.ffmpegInstalled
+        ? t('dl.cutTalk.description')
+        : `${t('dl.cutTalk.description')} ${t('dl.cutTalk.needsFfmpeg')}`,
+      checked: settings.data?.[CUT_NON_MUSIC_FIELD] === true,
+      disabled: settings.data === undefined,
+      onCheckedChange: checked => updateSettings.mutate({ [CUT_NON_MUSIC_FIELD]: checked }),
     },
     // Another install of the tool is running (an automatic update, or an
     // install started elsewhere), and a click would only queue behind it, so

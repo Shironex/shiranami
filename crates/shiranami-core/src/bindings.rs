@@ -62,6 +62,8 @@ pub fn types() -> Types {
         .register::<models::DiscordRpcSettings>()
         .register::<models::DiscordRpcSettingsPatch>()
         .register::<models::DiscordMusicPresenceActivity>()
+        .register::<models::ChapterLookup>()
+        .register::<models::DownloadChapter>()
         .register::<models::DownloadQueueItem>()
         .register::<models::DownloadQueueSnapshot>()
         .register::<models::EnqueueDownloadInput>()

@@ -92,6 +92,10 @@ pub mod yt_dlp {
     pub const VIDEO_UNAVAILABLE: &str = "yt_dlp_video_unavailable";
     /// No audio-bearing format was offered.
     pub const NO_AUDIO_FORMAT: &str = "yt_dlp_no_audio_format";
+    /// Splitting by chapters needs ffmpeg, which is not installed.
+    pub const SPLIT_NEEDS_FFMPEG: &str = "yt_dlp_split_needs_ffmpeg";
+    /// The download worked, but cutting or saving the songs did not.
+    pub const SPLIT_FAILED: &str = "yt_dlp_split_failed";
 }
 
 /// Fallback code for a failure with no place in the registries above.
@@ -224,6 +228,8 @@ mod tests {
             super::yt_dlp::AGE_RESTRICTED,
             super::yt_dlp::VIDEO_UNAVAILABLE,
             super::yt_dlp::NO_AUDIO_FORMAT,
+            super::yt_dlp::SPLIT_NEEDS_FFMPEG,
+            super::yt_dlp::SPLIT_FAILED,
         ] {
             assert!(
                 ts.contains(&format!("'{rust_value}'")),

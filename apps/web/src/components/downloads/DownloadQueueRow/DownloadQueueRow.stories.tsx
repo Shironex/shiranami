@@ -117,3 +117,36 @@ export const Errored: Story = {
     await expect(canvas.queryByRole('button', { name: /Cancel download/ })).not.toBeInTheDocument();
   },
 };
+
+/** A long video being cut into songs: one row for the whole mix. */
+export const Splitting: Story = {
+  args: {
+    item: makeItem({
+      title: 'Rainy Tokyo Nights, 35 minutes of slow jazzhop',
+      status: 'converting',
+      progress: 58,
+      chapters: Array.from({ length: 24 }, (_, at) => ({
+        index: at + 1,
+        title: `Song ${at + 1}`,
+        startMs: at * 90_000,
+        endMs: (at + 1) * 90_000,
+      })),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Splitting · 24 songs')).toBeInTheDocument();
+  },
+};
+
+/** A split whose import left songs out: it says so, and can be removed. */
+export const SongsLeftOut: Story = {
+  args: {
+    item: makeItem({ id: 'item-left-out', status: 'done', progress: 100, unimported: 2 }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(/Songs not in your library yet: 2/)).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: /^Remove / })).toBeInTheDocument();
+  },
+};

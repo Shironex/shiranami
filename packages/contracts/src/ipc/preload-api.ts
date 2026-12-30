@@ -21,7 +21,11 @@ import type { LyricsCandidate, LyricsChoice, LyricsRepair, LyricsResult } from '
 import type { LyricsBatchProgress, LyricsBatchSummary, LyricsBatchTrack } from './lyrics';
 import type { PlaylistExtractResult, SearchResult, TrackMetadata } from '../domain/media';
 import type { InstallDependenciesResult } from '../domain/dependencies';
-import type { DownloadQueueSnapshot, EnqueueDownloadInput } from '../domain/download-queue';
+import type {
+  ChapterLookup,
+  DownloadQueueSnapshot,
+  EnqueueDownloadInput,
+} from '../domain/download-queue';
 import type {
   Playlist,
   PlaylistCreateInput,
@@ -518,6 +522,10 @@ export interface DownloaderApi {
   search: (query: string) => Promise<SearchResult[]>;
   download: (url: string) => Promise<string>;
   enqueueDownload: (input: EnqueueDownloadInput) => Promise<string>;
+  /** Look for chapters before a download. `lookup` is the caller's id for it. */
+  findChapters: (lookup: string, url: string, youtubeId?: string) => Promise<ChapterLookup>;
+  /** Stop a look-up started under this id. A finished one is left alone. */
+  cancelFindChapters: (lookup: string) => Promise<void>;
   cancelDownload: (id: string) => Promise<void>;
   cancelAllDownloads: () => Promise<void>;
   // Optional: only the Tauri runtime implements retry. The renderer feature-

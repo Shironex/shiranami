@@ -902,6 +902,11 @@
       "checkedAt": "Ostatnie sprawdzenie: {{when}}",
       "notChecked": "Jeszcze nie sprawdzono",
       "inProgress": "Trwa aktualizacja. Spróbuj ponownie za chwilę."
+    },
+    "cutTalk": {
+      "label": "Wycinaj mowę, reklamy i zakończenia",
+      "description": "Aby je znaleźć, przy każdym pobraniu z YouTube aplikacja wysyła krótki kod, wspólny dla wielu filmów, do SponsorBlock, publicznej bazy takich fragmentów.",
+      "needsFfmpeg": "Zacznie działać, gdy powyżej zainstalujesz ffmpeg."
     }
   },
   "upd": {

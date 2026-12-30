@@ -926,6 +926,15 @@ export const commands = {
 	 *  Used by the radio and recommendation paths, which play without downloading.
 	 */
 	downloaderGetStreamUrl: (url: string) => __TAURI_INVOKE<string>("downloader_get_stream_url", { url }),
+	/**
+	 *  `downloader:find-chapters`: the chapters of a video, and which of them the
+	 *  library already holds.
+	 * 
+	 *  `lookup` is an id the caller makes up, to cancel this run by.
+	 */
+	downloaderFindChapters: (lookup: string, url: string, youtubeId: string | null) => __TAURI_INVOKE<ChapterLookup>("downloader_find_chapters", { lookup, url, youtubeId }),
+	/**  `downloader:cancel-find-chapters`: stop a lookup nobody waits for any more. */
+	downloaderCancelFindChapters: (lookup: string) => __TAURI_INVOKE<null>("downloader_cancel_find_chapters", { lookup }),
 	/**  `downloader:queue-enqueue` — add one item, answering its generated id. */
 	downloaderQueueEnqueue: (input: EnqueueDownloadInput) => __TAURI_INVOKE<string>("downloader_queue_enqueue", { input }),
 	/**
@@ -959,7 +968,11 @@ export const commands = {
 	downloaderQueuePause: () => __TAURI_INVOKE<null>("downloader_queue_pause"),
 	/**  `downloader:queue-resume` — start promoting again. */
 	downloaderQueueResume: () => __TAURI_INVOKE<null>("downloader_queue_resume"),
-	/**  `downloader:queue-mark-imported` — drop rows the renderer has imported. */
+	/**
+	 *  `downloader:queue-mark-imported` — drop rows the renderer has imported.
+	 * 
+	 *  A split is only dropped once every song of it is in the library.
+	 */
 	downloaderQueueMarkImported: (ids: string[]) => __TAURI_INVOKE<null>("downloader_queue_mark_imported", { ids }),
 	/**  `downloader:queue-get` — the whole queue, for a renderer that just mounted. */
 	downloaderQueueGet: () => __TAURI_INVOKE<DownloadQueueSnapshot>("downloader_queue_get"),
@@ -1667,6 +1680,16 @@ export type CachedToolStatus = {
 	timestamp: number,
 };
 
+/**  What looking for chapters before a download found. */
+export type ChapterLookup = {
+	/**  The chapters in order, or empty when there is nothing to split. */
+	chapters: DownloadChapter[],
+	/**  Indexes of the chapters the library already holds. */
+	owned: number[],
+	/**  Whether splitting can run here. It needs ffmpeg. */
+	canSplit: boolean,
+};
+
 /**
  *  The compact size the renderer asked for.
  * 
@@ -2128,6 +2151,28 @@ export type DoctorSeverity =
 /**  Worth knowing; nothing is wrong with the file on disk. */
 "info";
 
+/**
+ *  One chapter of a long video, as one song of a split download.
+ * 
+ *  The song's identity is the video id plus its times, never its title: titles
+ *  repeat, can be empty, and are edited by uploaders.
+ */
+export type DownloadChapter = {
+	/**
+	 *  Position in the video, from 1. Becomes the track number, and stays the
+	 *  same when only some of the chapters are downloaded.
+	 */
+	index: number,
+	/**  The title the uploader gave it. Untrusted, and empty when there is none. */
+	title: string,
+	/**  Where it starts, in milliseconds. */
+	startMs: number,
+	/**  Where it ends, in milliseconds. */
+	endMs: number,
+	/**  The file it became. Set only once the split is done. */
+	filePath?: string | null,
+};
+
 /**  Where finished downloads land, plus whether that is still the default. */
 export type DownloadLocation = {
 	/**  The directory downloads are written to. */
@@ -2218,6 +2263,19 @@ export type DownloadQueueItem = {
 	batchSourceTitle?: string | null,
 	/**  Whether finishing the batch should create a playlist. */
 	batchCreatePlaylist?: boolean | null,
+	/**
+	 *  The chapters to save as separate songs. Absent for an ordinary download.
+	 * 
+	 *  Once the item is [`DownloadQueueStatus::Done`] these are the songs that
+	 *  were written, each with its `file_path`, and the item's own `file_path`
+	 *  stays empty.
+	 */
+	chapters?: DownloadChapter[] | null,
+	/**
+	 *  How many of its songs could not be added to the library. Absent when
+	 *  none are missing, or before the import was tried. Never persisted.
+	 */
+	unimported?: number | null,
 	/**  Enqueue time, epoch milliseconds. Orders the queue. */
 	enqueuedAt: number,
 	/**  Start time, epoch milliseconds. */
@@ -2297,6 +2355,8 @@ export type EnqueueDownloadInput = {
 	batchSourceTitle?: string | null,
 	/**  Whether finishing the batch should create a playlist. */
 	batchCreatePlaylist?: boolean | null,
+	/**  The chapters to save as separate songs. Absent means one file. */
+	chapters?: DownloadChapter[] | null,
 };
 
 /**

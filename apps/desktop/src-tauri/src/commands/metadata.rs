@@ -61,7 +61,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 use shiranami_core::models::{Patch, TrackUpdateInput, double_option};
-use shiranami_db::repo::tracks;
+use shiranami_db::repo::{chapter_tracks, tracks};
 use shiranami_metadata::enrich::{
     EnrichContext, EnrichMode, EnrichOptions, EnrichProgress, EnrichSlot, EnrichTrackInput,
     EnrichTrackResult, EnrichUpdatedFields, enrich_tracks,
@@ -303,7 +303,14 @@ pub async fn metadata_enrich_tracks(
 ) -> CommandResult<Vec<EnrichTrackResult>> {
     let guard = runs.claim()?;
     let data_dir = data_dir(&app);
-    let context = EnrichContext::new(state.http(), data_dir.as_deref());
+    let ids: Vec<String> = tracks_input.iter().map(|track| track.id.clone()).collect();
+    // A song cut from a mix was named by the mix. A search for that name finds
+    // some other recording often enough that it may only fill gaps.
+    let from_mixes = {
+        let mut conn = state.conn().await?;
+        chapter_tracks::among(&mut conn, &ids).await.wire()?
+    };
+    let context = EnrichContext::new(state.http(), data_dir.as_deref()).trusting(from_mixes);
     let progress = progress_sink(app);
 
     Ok(enrich_tracks(

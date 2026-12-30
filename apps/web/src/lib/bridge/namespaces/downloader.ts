@@ -1,5 +1,6 @@
 import {
   IPC_CHANNELS,
+  type ChapterLookup,
   type DependencyInstallProgress,
   type DownloadProgress,
   type DownloadQueueSnapshot,
@@ -31,6 +32,11 @@ export const downloaderApi: DownloaderApi = {
   // its own wrapping, so the shim passes the bare value it was given.
   download: url => commands.downloaderDownload({ url }),
   enqueueDownload: input => commands.downloaderQueueEnqueue(input),
+  findChapters: (lookup, url, youtubeId) =>
+    asContract<ChapterLookup>(commands.downloaderFindChapters(lookup, url, youtubeId ?? null)),
+  cancelFindChapters: async lookup => {
+    await commands.downloaderCancelFindChapters(lookup);
+  },
   cancelDownload: async id => {
     await commands.downloaderQueueCancel(id);
   },

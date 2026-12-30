@@ -44,8 +44,11 @@
 //!   └── restart: anything not `done` is reloaded as `queued`
 //! ```
 
+use std::collections::HashSet;
+
 use shiranami_core::models::{
-    DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus, EnqueueDownloadInput,
+    DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus,
+    EnqueueDownloadInput,
 };
 
 /// How many downloads run at once. v1's value.
@@ -87,6 +90,9 @@ pub enum Effect {
 pub struct QueueState {
     items: Vec<DownloadQueueItem>,
     paused: bool,
+    /// Finished splits whose songs are not all in the library yet, by id. Their
+    /// rows are the only record of which files still have to be imported.
+    to_import: HashSet<String>,
     /// Held for a binary swap. Not the user's pause: never persisted, never in
     /// a snapshot, and released by the updater that set it. See
     /// [`Self::hold`].
@@ -152,18 +158,8 @@ impl QueueState {
     /// `converting` counts: yt-dlp is still running, still using CPU, and its
     /// child is still ours to kill.
     fn active_count(&self) -> u32 {
-        u32::try_from(
-            self.items
-                .iter()
-                .filter(|item| {
-                    matches!(
-                        item.status,
-                        DownloadQueueStatus::Active | DownloadQueueStatus::Converting
-                    )
-                })
-                .count(),
-        )
-        .unwrap_or(u32::MAX)
+        u32::try_from(self.items.iter().filter(|item| holds_a_slot(item)).count())
+            .unwrap_or(u32::MAX)
     }
 
     fn find_mut(&mut self, id: &str) -> Option<&mut DownloadQueueItem> {
@@ -174,12 +170,7 @@ impl QueueState {
     fn running_ids(&self) -> Vec<String> {
         self.items
             .iter()
-            .filter(|item| {
-                matches!(
-                    item.status,
-                    DownloadQueueStatus::Active | DownloadQueueStatus::Converting
-                )
-            })
+            .filter(|item| holds_a_slot(item))
             .map(|item| item.id.clone())
             .collect()
     }
@@ -191,6 +182,11 @@ impl QueueState {
     /// resume protocol and an interrupted transfer starts over.
     pub fn hydrate(&mut self, items: Vec<DownloadQueueItem>, paused: bool) -> Vec<Effect> {
         self.paused = paused;
+        self.to_import = items
+            .iter()
+            .filter(|item| item.status == DownloadQueueStatus::Done && item.chapters.is_some())
+            .map(|item| item.id.clone())
+            .collect();
         self.items = items;
 
         let mut effects = vec![Effect::Broadcast];
@@ -214,6 +210,8 @@ impl QueueState {
             batch_index: input.batch_index,
             batch_source_title: input.batch_source_title,
             batch_create_playlist: input.batch_create_playlist,
+            chapters: input.chapters,
+            unimported: None,
             enqueued_at: now,
             started_at: None,
             finished_at: None,
@@ -253,7 +251,14 @@ impl QueueState {
     /// `converting` item is only *asked* to stop; it becomes `canceled` when
     /// [`Self::finish_cancelled`] reports that its child actually died, which
     /// is what keeps the concurrency slot accounted for in the meantime.
+    ///
+    /// A split whose songs could not all be imported is over, but stays in the
+    /// list until they are, so here this means giving up on the rest of them.
     pub fn cancel(&mut self, id: &str, now: i64) -> Vec<Effect> {
+        if self.to_import.remove(id) {
+            self.items.retain(|item| item.id != id);
+            return vec![Effect::Forget(id.to_owned()), Effect::Broadcast];
+        }
         let Some(item) = self.find_mut(id) else {
             return Vec::new();
         };
@@ -283,6 +288,7 @@ impl QueueState {
         let mut effects: Vec<Effect> = self.running_ids().into_iter().map(Effect::Abort).collect();
 
         self.items.clear();
+        self.to_import.clear();
         effects.push(Effect::Clear);
 
         if self.paused {
@@ -325,6 +331,7 @@ impl QueueState {
             })
             .cloned()
             .collect();
+        self.to_import.retain(|id| !ids.contains(id));
         let mut effects = vec![Effect::ForgetMany(forgettable)];
         let mut changed = false;
 
@@ -350,6 +357,19 @@ impl QueueState {
             effects.push(Effect::Broadcast);
         }
         effects
+    }
+
+    /// An import left out `count` songs of this split.
+    ///
+    /// Its row stays, in the list and persisted, so the next start tries again.
+    pub fn mark_unimported(&mut self, id: &str, count: u32) -> Vec<Effect> {
+        if !self.to_import.contains(id) {
+            return Vec::new();
+        }
+        if let Some(item) = self.find_mut(id) {
+            item.unimported = Some(count);
+        }
+        vec![Effect::Broadcast]
     }
 
     /// Re-queue one failed item.
@@ -402,19 +422,34 @@ impl QueueState {
     /// [`Self::mark_imported`]. Clearing one early drops its persisted row, so
     /// a restart before the batch finishes reconstructs it with fewer items and
     /// recreates the playlist without the cleared tracks — never importing
-    /// them at all.
+    /// them at all. So does a split whose songs are not all imported.
     pub fn clear_completed(&mut self) -> Vec<Effect> {
         let removed: Vec<String> = self
             .items
             .iter()
-            .filter(|item| item.batch_id.is_none() && is_terminal(item.status))
+            .filter(|item| {
+                item.batch_id.is_none()
+                    && is_terminal(item.status)
+                    && !self.to_import.contains(&item.id)
+            })
             .map(|item| item.id.clone())
             .collect();
 
-        self.items
-            .retain(|item| !(item.batch_id.is_none() && is_terminal(item.status)));
+        self.items.retain(|item| !removed.contains(&item.id));
 
         vec![Effect::ForgetMany(removed), Effect::Broadcast]
+    }
+
+    /// Whether `item` is a split of a video that another item is splitting now.
+    ///
+    /// Asked where downloads start, so it holds for every way one can: a retry,
+    /// the updater's retry and a restart do not go through `enqueue`. The item
+    /// waits for the other one instead of cutting into the same folder.
+    fn is_being_split(&self, item: &DownloadQueueItem) -> bool {
+        item.chapters.is_some()
+            && self.items.iter().any(|other| {
+                other.url == item.url && other.chapters.is_some() && holds_a_slot(other)
+            })
     }
 
     /// Promote queued items while slots are free.
@@ -433,7 +468,9 @@ impl QueueState {
             let Some(next) = self
                 .items
                 .iter()
-                .find(|item| item.status == DownloadQueueStatus::Queued)
+                .find(|item| {
+                    item.status == DownloadQueueStatus::Queued && !self.is_being_split(item)
+                })
                 .map(|item| item.id.clone())
             else {
                 break;
@@ -483,6 +520,38 @@ impl QueueState {
         effects.push(Effect::Broadcast);
         effects.extend(self.pump());
         effects
+    }
+
+    /// A split finished and wrote these songs.
+    ///
+    /// The item's own `file_path` stays empty: there is no single file. The row
+    /// is kept until the songs are imported, for the same reason as
+    /// [`Self::finish_done`].
+    pub fn finish_split(&mut self, id: &str, songs: Vec<DownloadChapter>, now: i64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+
+        if let Some(item) = self.find_mut(id) {
+            item.status = DownloadQueueStatus::Done;
+            item.chapters = Some(songs);
+            item.progress = 100.0;
+            item.finished_at = Some(now);
+            effects.push(Effect::Persist(Box::new(item.clone())));
+            self.to_import.insert(id.to_owned());
+        }
+
+        effects.push(Effect::Broadcast);
+        effects.extend(self.pump());
+        effects
+    }
+
+    /// A split of this URL that has not finished yet.
+    ///
+    /// Two of them would cut into the same folder at once.
+    pub fn unfinished_split(&self, url: &str) -> Option<&str> {
+        self.items
+            .iter()
+            .find(|item| item.url == url && item.chapters.is_some() && !is_terminal(item.status))
+            .map(|item| item.id.as_str())
     }
 
     /// A download failed.
@@ -541,14 +610,22 @@ impl QueueState {
     /// "converting" — so it flushes immediately rather than waiting for the
     /// progress throttle. v1 made the same distinction, and it is the reason a
     /// download appears to finish promptly rather than up to 250 ms late.
-    pub fn on_converting(&mut self, id: &str) -> Vec<Effect> {
+    ///
+    /// Cutting a mix into songs reports `progress` many times over, and those
+    /// after the first are coalesced like any other progress.
+    pub fn on_converting(&mut self, id: &str, progress: f64) -> Vec<Effect> {
         let Some(item) = self.find_mut(id) else {
             return Vec::new();
         };
 
+        let started = item.status != DownloadQueueStatus::Converting;
         item.status = DownloadQueueStatus::Converting;
-        item.progress = 100.0;
-        vec![Effect::Broadcast]
+        item.progress = progress;
+        if started {
+            vec![Effect::Broadcast]
+        } else {
+            vec![Effect::BroadcastProgress]
+        }
     }
 }
 
@@ -565,6 +642,14 @@ fn requeue(item: &mut DownloadQueueItem, now: i64) {
     item.batch_index = None;
     item.batch_source_title = None;
     item.batch_create_playlist = None;
+}
+
+/// Whether this item's download is running.
+fn holds_a_slot(item: &DownloadQueueItem) -> bool {
+    matches!(
+        item.status,
+        DownloadQueueStatus::Active | DownloadQueueStatus::Converting
+    )
 }
 
 /// Whether a status admits no further transition.

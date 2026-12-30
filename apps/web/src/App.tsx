@@ -53,15 +53,16 @@ const DebugOverlay = import.meta.env.DEV
 const KeyboardShortcutsHelp = lazy(
   () => import('@/components/shared/KeyboardShortcutsHelp/KeyboardShortcutsHelp')
 );
-const ShareDialogManager = lazy(
-  () => import('@/components/shared/ShareDialogManager/ShareDialogManager')
+// One chunk for all four; see the module.
+const rootDialogs = () => import('@/components/shared/rootDialogs');
+const ShareDialogManager = lazy(() => rootDialogs().then(m => ({ default: m.ShareDialogManager })));
+const TrackEnrichDialogManager = lazy(() =>
+  rootDialogs().then(m => ({ default: m.TrackEnrichDialogManager }))
 );
-const TrackEnrichDialogManager = lazy(
-  () => import('@/components/shared/TrackEnrichDialogManager/TrackEnrichDialogManager')
+const EditTagsDialogManager = lazy(() =>
+  rootDialogs().then(m => ({ default: m.EditTagsDialogManager }))
 );
-const EditTagsDialogManager = lazy(
-  () => import('@/components/shared/EditTagsDialogManager/EditTagsDialogManager')
-);
+const ChapterSplitDialog = lazy(() => rootDialogs().then(m => ({ default: m.ChapterSplitDialog })));
 const OnboardingWizard = lazy(
   () => import('@/components/onboarding/OnboardingWizard/OnboardingWizard')
 );
@@ -365,6 +366,11 @@ function App() {
             <ErrorBoundary viewName="EditTagsDialogManager">
               <Suspense fallback={null}>
                 <EditTagsDialogManager />
+              </Suspense>
+            </ErrorBoundary>
+            <ErrorBoundary viewName="ChapterSplitDialog">
+              <Suspense fallback={null}>
+                <ChapterSplitDialog />
               </Suspense>
             </ErrorBoundary>
             {/* The companion's one-time naming moment — self-gating (stage,

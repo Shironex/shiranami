@@ -5,11 +5,13 @@
 //! The async equivalent is a oneshot per download: the runner parks on the
 //! receiver, the test holds the sender.
 
+#![allow(dead_code, reason = "each test file uses a different subset")]
+
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use shiranami_core::models::{DownloadQueueItem, DownloadQueueSnapshot};
+use shiranami_core::models::{DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot};
 use shiranami_downloader::download::{
     DownloadFailure, DownloadProgressSink, DownloadRequest, DownloadRunner,
 };
@@ -141,6 +143,24 @@ impl DownloadRunner for ControllableRunner {
             });
 
         wait.await.unwrap_or(Err(DownloadFailure::Cancelled))
+    }
+
+    /// Resolves each song to `<resolved path>/<index>.mp3`.
+    async fn download_chapters(
+        &self,
+        request: &DownloadRequest,
+        chapters: &[DownloadChapter],
+        progress: &dyn DownloadProgressSink,
+        cancel: &CancellationToken,
+    ) -> Result<Vec<DownloadChapter>, DownloadFailure> {
+        let folder = self.download(request, progress, cancel).await?;
+        Ok(chapters
+            .iter()
+            .map(|chapter| DownloadChapter {
+                file_path: Some(format!("{}/{}.mp3", folder.display(), chapter.index)),
+                ..chapter.clone()
+            })
+            .collect())
     }
 }
 
@@ -347,6 +367,8 @@ pub(crate) fn seed_item(
         batch_index: None,
         batch_source_title: None,
         batch_create_playlist: None,
+        chapters: None,
+        unimported: None,
         enqueued_at,
         started_at: None,
         finished_at: None,

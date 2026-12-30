@@ -46,6 +46,7 @@ const meta: Meta<typeof SearchResultRow> = {
     isPreviewPlaying: () => false,
     onPreview: fn(),
     onDownload: fn(),
+    onCancelCheck: fn(),
   },
   decorators: [
     Story => (
@@ -89,6 +90,22 @@ export const Downloading: Story = {
     const canvas = within(canvasElement);
     await expect(canvas.getByText('Adding…')).toBeInTheDocument();
     await expect(canvas.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '42');
+  },
+};
+
+/** Checking: a long video is asked for chapters first, and that can be stopped. */
+export const Checking: Story = {
+  args: {
+    result: makeResult({ id: 'vid-check', title: 'Three hours of rainy jazz', duration: 11_047 }),
+    downloadState: makeState({ status: 'checking' }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText('Looking for chapters…')).toBeInTheDocument();
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Cancel download of Three hours of rainy jazz' })
+    );
+    await expect(args.onCancelCheck).toHaveBeenCalled();
   },
 };
 

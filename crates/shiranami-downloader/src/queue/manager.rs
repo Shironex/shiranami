@@ -17,12 +17,14 @@
 //! this is where the swallowing belongs.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use shiranami_core::models::{
-    DownloadProgress, DownloadProgressStatus, DownloadQueueSnapshot, EnqueueDownloadInput,
+    DownloadChapter, DownloadProgress, DownloadProgressStatus, DownloadQueueItem,
+    DownloadQueueSnapshot, DownloadQueueStatus, EnqueueDownloadInput,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -48,6 +50,14 @@ pub trait DownloadDirectory: Send + Sync {
     /// out of `start()`, which left the item wedged in `active` forever with
     /// its concurrency slot held; here it settles the item as `error`.
     fn resolve(&self) -> crate::Result<PathBuf>;
+
+    /// Whether the user wants the parts that are not music left out.
+    ///
+    /// Read when a download starts, so the switch applies to queued items too.
+    /// `true` allows contacting SponsorBlock; the default does not.
+    fn cut_talk(&self) -> bool {
+        false
+    }
 }
 
 /// Told when a download settles as failed.
@@ -75,6 +85,8 @@ pub struct DownloadQueue {
     settled: Notify,
     /// Set once by the composition root, when automatic updates are wired.
     failures: Mutex<Option<Arc<dyn FailureObserver>>>,
+    /// Set for good by [`Self::shut_down`].
+    closing: AtomicBool,
 }
 
 impl DownloadQueue {
@@ -100,6 +112,7 @@ impl DownloadQueue {
             throttle: Throttle::new(),
             settled: Notify::new(),
             failures: Mutex::new(None),
+            closing: AtomicBool::new(false),
         })
     }
 
@@ -148,6 +161,27 @@ impl DownloadQueue {
     /// [`Self::hold`]: without it, a queued item can start the moment another
     /// finishes and the queue may never be idle at all.
     pub async fn wait_until_idle(&self, limit: Duration) -> bool {
+        self.wait_until(limit, || self.is_idle()).await
+    }
+
+    /// Stop every running download, because the app is closing.
+    ///
+    /// The process ends without running a destructor, so without this yt-dlp
+    /// would go on alone and its half of a mix would stay in the temporary
+    /// folder. The rows are not touched: the downloads start again next time.
+    ///
+    /// Returns whether all of them stopped within `limit`.
+    pub async fn shut_down(&self, limit: Duration) -> bool {
+        self.closing.store(true, Ordering::SeqCst);
+        for token in lock(&self.tokens).values() {
+            token.cancel();
+        }
+        self.wait_until(limit, || lock(&self.tokens).is_empty())
+            .await
+    }
+
+    /// Wait for `condition`, looking again whenever a download settles.
+    async fn wait_until(&self, limit: Duration, condition: impl Fn() -> bool) -> bool {
         tokio::time::timeout(limit, async {
             loop {
                 // Registered before the check, so a download settling between
@@ -156,7 +190,7 @@ impl DownloadQueue {
                 tokio::pin!(settled);
                 settled.as_mut().enable();
 
-                if self.is_idle() {
+                if condition() {
                     return;
                 }
                 settled.await;
@@ -195,18 +229,70 @@ impl DownloadQueue {
             );
         }
 
+        let items = self.without_deleted_songs(items).await;
         let effects = lock(&self.state).hydrate(items, paused);
         self.apply(effects).await;
+    }
+
+    /// Leave out the songs of finished splits whose files are gone, and the
+    /// rows with none left.
+    ///
+    /// The user deleted them since. Importing one would add a track that cannot
+    /// be played. When the whole downloads folder is gone, a disk is probably
+    /// not plugged in, so the persisted row stays for another start.
+    async fn without_deleted_songs(&self, items: Vec<DownloadQueueItem>) -> Vec<DownloadQueueItem> {
+        let mut kept = Vec::with_capacity(items.len());
+        let mut deleted = Vec::new();
+        for mut item in items {
+            let Some(songs) = item
+                .chapters
+                .take_if(|_| item.status == DownloadQueueStatus::Done)
+            else {
+                kept.push(item);
+                continue;
+            };
+            let mut there = Vec::with_capacity(songs.len());
+            let mut disk_is_there = false;
+            for song in songs {
+                let path = PathBuf::from(song.file_path.as_deref().unwrap_or_default());
+                if is_there(&path).await {
+                    there.push(song);
+                } else if let Some(downloads) = path.parent().and_then(Path::parent) {
+                    disk_is_there |= is_there(downloads).await;
+                }
+            }
+            if !there.is_empty() {
+                item.chapters = Some(there);
+                kept.push(item);
+            } else if disk_is_there {
+                deleted.push(item.id);
+            }
+        }
+        if !deleted.is_empty()
+            && let Err(error) = self.persistence.remove_many(&deleted).await
+        {
+            tracing::warn!(%error, "could not forget splits whose songs were deleted");
+        }
+        kept
     }
 
     /// Add one download and start it if a slot is free.
     ///
     /// Returns the new item's id. The id is a v4 UUID minted here rather than
     /// by SQLite, as every v1 handler did — the renderer's `z.string().uuid()`
-    /// guards depend on it.
+    /// guards depend on it. Asking for a split that is already waiting or
+    /// running returns that one's id.
     pub async fn enqueue(self: &Arc<Self>, input: EnqueueDownloadInput) -> String {
         let id = uuid::Uuid::new_v4().to_string();
-        let effects = lock(&self.state).enqueue(input, id.clone(), now_ms());
+        let effects = {
+            let mut state = lock(&self.state);
+            if input.chapters.is_some()
+                && let Some(running) = state.unfinished_split(&input.url)
+            {
+                return running.to_owned();
+            }
+            state.enqueue(input, id.clone(), now_ms())
+        };
         self.apply(effects).await;
         id
     }
@@ -245,6 +331,14 @@ impl DownloadQueue {
     pub async fn mark_imported(self: &Arc<Self>, ids: &[String]) {
         let effects = lock(&self.state).mark_imported(ids);
         self.apply(effects).await;
+    }
+
+    /// Keep the rows of these splits, whose import left out that many songs.
+    pub async fn mark_unimported(self: &Arc<Self>, left_out: &[(String, u32)]) {
+        for (id, count) in left_out {
+            let effects = lock(&self.state).mark_unimported(id, *count);
+            self.apply(effects).await;
+        }
     }
 
     /// Re-queue one failed item.
@@ -326,9 +420,10 @@ impl DownloadQueue {
 
     /// Run one download to its terminal state.
     async fn run_download(self: &Arc<Self>, id: String) {
-        let Some(url) = lock(&self.state).get(&id).map(|item| item.url.clone()) else {
+        let Some(item) = lock(&self.state).get(&id).cloned() else {
             return;
         };
+        let url = item.url;
 
         let download_dir = match self.directory.resolve() {
             Ok(dir) => dir,
@@ -348,25 +443,50 @@ impl DownloadQueue {
 
         let token = CancellationToken::new();
         lock(&self.tokens).insert(id.clone(), token.clone());
+        if self.closing.load(Ordering::SeqCst) {
+            token.cancel();
+        }
 
         let request = DownloadRequest {
             url: url.clone(),
             download_dir,
+            title: item.title,
+            youtube_id: item.youtube_id,
+            cut_talk: self.directory.cut_talk(),
         };
         let observer = QueueObserver {
             queue: Arc::clone(self),
             id: id.clone(),
         };
 
-        let outcome = self.runner.download(&request, &observer, &token).await;
+        let outcome = match &item.chapters {
+            Some(chapters) => self
+                .runner
+                .download_chapters(&request, chapters, &observer, &token)
+                .await
+                .map(Written::Songs),
+            None => self
+                .runner
+                .download(&request, &observer, &token)
+                .await
+                .map(Written::File),
+        };
 
         lock(&self.tokens).remove(&id);
+        if outcome.is_err() && self.closing.load(Ordering::SeqCst) {
+            // Stopped by `shut_down`, not by the user: the row stays as it is.
+            self.settled.notify_waiters();
+            return;
+        }
 
         let mut failure = None;
         let effects = {
             let mut state = lock(&self.state);
             match outcome {
-                Ok(path) => state.finish_done(&id, path.to_string_lossy().into_owned(), now_ms()),
+                Ok(Written::File(path)) => {
+                    state.finish_done(&id, path.to_string_lossy().into_owned(), now_ms())
+                }
+                Ok(Written::Songs(songs)) => state.finish_split(&id, songs, now_ms()),
                 Err(DownloadFailure::Cancelled) => state.finish_cancelled(&id, now_ms()),
                 Err(DownloadFailure::Failed(error)) => {
                     tracing::error!(id, url, %error, "download item failed");
@@ -389,6 +509,14 @@ impl DownloadQueue {
     }
 }
 
+/// What a finished download left on disk.
+enum Written {
+    /// One file.
+    File(PathBuf),
+    /// The songs of a split, each with its path.
+    Songs(Vec<DownloadChapter>),
+}
+
 /// Routes one download's progress into the queue's state.
 ///
 /// Progress transitions produce only broadcast effects — never a persistence
@@ -405,7 +533,9 @@ impl DownloadProgressSink for QueueObserver {
             DownloadProgressStatus::Downloading => {
                 lock(&self.queue.state).on_progress(&self.id, event.progress)
             }
-            DownloadProgressStatus::Converting => lock(&self.queue.state).on_converting(&self.id),
+            DownloadProgressStatus::Converting => {
+                lock(&self.queue.state).on_converting(&self.id, event.progress)
+            }
             // `done` and `error` are settled by the runner's return value, not
             // by a progress event. v1 said the same in a comment; here the
             // types say it.
@@ -423,6 +553,11 @@ impl DownloadProgressSink for QueueObserver {
             }
         }
     }
+}
+
+/// Whether something is at `path`. Not knowing counts as yes.
+async fn is_there(path: &Path) -> bool {
+    tokio::fs::try_exists(path).await.unwrap_or(true)
 }
 
 /// Now, in epoch milliseconds — the unit every timestamp on the wire uses.

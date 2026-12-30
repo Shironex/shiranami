@@ -333,9 +333,10 @@ pub fn run() {
 /// Stop the loopback server on the way out, then flush the log.
 ///
 /// §2.4 makes this the server's documented lifetime: *"started in `setup()` …
-/// shut down on `ExitRequested`"*. Nothing else needs unwinding — the download
-/// queue's children carry `kill_on_drop(true)` (R20) and every background task
-/// is a runtime task the process is about to drop.
+/// shut down on `ExitRequested`"*. The download queue is stopped too: its
+/// children carry `kill_on_drop(true)` (R20), but the process ends without
+/// dropping them. Every other background task is a runtime task that dies with
+/// the process.
 ///
 /// # The three lines this writes are the phase's evidence
 ///
@@ -359,6 +360,7 @@ fn shutdown(app: &tauri::AppHandle) {
 fn shutdown_once(app: &tauri::AppHandle) {
     tracing::info!("exit requested; shutting down");
     watch::stop(app);
+    stop_downloads(app);
     stop_phone_sync(app);
     stop_media_server(app);
     tracing::info!("graceful shutdown complete");
@@ -404,6 +406,22 @@ fn stop_media_server(app: &tauri::AppHandle) {
 
     tauri::async_runtime::block_on(serve.shutdown());
     tracing::info!("the loopback media server is stopped");
+}
+
+/// How long closing the app waits for its downloads to stop.
+const STOP_DOWNLOADS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Stop the running downloads, which start again on the next launch.
+fn stop_downloads(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<state::AppState>() else {
+        return;
+    };
+    let Some(queue) = state.deferred().downloads.as_ref() else {
+        return;
+    };
+    if !tauri::async_runtime::block_on(queue.shut_down(STOP_DOWNLOADS_WITHIN)) {
+        tracing::warn!("a download did not stop before the app closed");
+    }
 }
 
 /// Stop the LAN sync listener if the user left it on. Bounded like the media

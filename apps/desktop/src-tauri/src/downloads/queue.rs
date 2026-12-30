@@ -29,7 +29,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use serde_json::Value;
-use shiranami_core::store::{MainStoreKey, SettingsStore};
+use shiranami_core::store::{MainStoreKey, RendererStoreKey, SettingsStore};
 use shiranami_downloader::queue::{DownloadDirectory, PausedFlag};
 use shiranami_downloader::{DownloaderError, location};
 
@@ -66,6 +66,21 @@ impl PausedFlag for SettingsPausedFlag {
             tracing::warn!(%error, "could not persist the download queue's paused flag");
         }
     }
+}
+
+/// The renderer setting that allows leaving out what is not music.
+///
+/// The settings screen writes it inside the `settings` document, like
+/// [`super::auto_update::AUTO_UPDATE_TOOLS_FIELD`].
+pub const CUT_NON_MUSIC_FIELD: &str = "cutNonMusic";
+
+/// Whether the user turned that on. Absent or malformed reads as off, and off
+/// means SponsorBlock is never contacted.
+pub fn cut_talk(settings: &SettingsStore) -> bool {
+    settings
+        .get(RendererStoreKey::Settings)
+        .and_then(|blob| blob.get(CUT_NON_MUSIC_FIELD).and_then(Value::as_bool))
+        .unwrap_or(false)
 }
 
 /// Where finished downloads land, resolved from the settings file.
@@ -106,6 +121,10 @@ impl DownloadDirectory for SettingsDownloadDirectory {
         })?;
 
         Ok(directory)
+    }
+
+    fn cut_talk(&self) -> bool {
+        cut_talk(&self.settings)
     }
 }
 
@@ -204,5 +223,31 @@ mod tests {
             directory.resolve().expect("resolve"),
             music.join(DOWNLOADS_FOLDER)
         );
+    }
+
+    /// Off means SponsorBlock is never contacted, so nothing but an explicit
+    /// `true` may turn it on.
+    #[test]
+    fn leaving_talk_out_is_off_until_the_user_turns_it_on() {
+        let dir = tempfile::tempdir().expect("a temp dir");
+        let settings = store(dir.path());
+        let directory =
+            SettingsDownloadDirectory::new(Arc::clone(&settings), dir.path().to_path_buf());
+        assert!(!directory.cut_talk(), "a fresh install");
+
+        for (value, expected) in [
+            (Value::Null, false),
+            (Value::String("true".to_owned()), false),
+            (Value::Bool(true), true),
+            (Value::Bool(false), false),
+        ] {
+            settings
+                .set(
+                    RendererStoreKey::Settings,
+                    serde_json::json!({ CUT_NON_MUSIC_FIELD: value }),
+                )
+                .expect("save the settings");
+            assert_eq!(directory.cut_talk(), expected);
+        }
     }
 }

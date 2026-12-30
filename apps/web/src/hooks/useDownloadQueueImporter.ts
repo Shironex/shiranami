@@ -11,6 +11,12 @@ import { logger } from '@/lib/logger';
 import type { DownloadQueueItem } from '@shiranami/contracts';
 import type { Track } from '@/stores/types';
 
+/** The files a split video became, in order; null for an ordinary download. */
+export function splitSongPaths(item: DownloadQueueItem): string[] | null {
+  if (!item.chapters?.length) return null;
+  return item.chapters.flatMap(chapter => chapter.filePath ?? []);
+}
+
 /** Done entries sorted into source-playlist order (ascending batchIndex). */
 export function orderBatchDone(done: BatchDoneEntry[]): BatchDoneEntry[] {
   return [...done].sort((a, b) => a.batchIndex - b.batchIndex);
@@ -170,7 +176,7 @@ export async function importBatchInOrder(
  * `db.tracks.exists` is the idempotency backstop.
  */
 export function useDownloadQueueImporter(): void {
-  const { importTrack } = useTrackImport();
+  const { importTrack, importTracks } = useTrackImport();
   const processedSingleRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -183,26 +189,47 @@ export function useDownloadQueueImporter(): void {
       void runBatchCoordination();
     };
 
+    const importFile = async (filePath: string, youtubeId: string | undefined) => {
+      const track = await importTrack(filePath);
+      if (!track) {
+        toast.info(i18n.t('trackAlreadyInLibrary', { ns: 'toast' }));
+        return;
+      }
+      if (youtubeId) {
+        window.electronAPI.share
+          .cacheYoutubeId(track.id, youtubeId)
+          .catch(err => logger.warn('Failed to cache YouTube id for imported track', err));
+      }
+      toast.success(i18n.t('downloaded', { ns: 'toast', title: track.title }));
+    };
+
+    // The songs of one split video: one toast, whatever their number. None of
+    // them gets the video's id cached, because sharing a song would then share
+    // the whole mix. The queue keeps the row while songs are missing and shows
+    // how many, so a retry at a later start says nothing about failing again.
+    const importSongs = async (filePaths: string[], isRetry: boolean) => {
+      const { added, failed } = await importTracks(filePaths);
+      if (added > 0) toast.success(i18n.t('addedTracks', { ns: 'toast', count: added }));
+      if (isRetry) return;
+      if (failed > 0) toast.error(i18n.t('songsNotImported', { ns: 'toast', count: failed }));
+      else if (added === 0) toast.info(i18n.t('trackAlreadyInLibrary', { ns: 'toast' }));
+    };
+
     const runSingleImports = async (items: DownloadQueueItem[]) => {
       for (const item of items) {
         if (item.batchId) continue;
-        if (item.status !== 'done' || !item.filePath) continue;
+        const songs = splitSongPaths(item);
+        if (item.status !== 'done' || !(item.filePath || songs)) continue;
         if (processedSingleRef.current.has(item.id)) continue;
 
         // Mark processed BEFORE awaiting so a faster snapshot can't re-enter.
         processedSingleRef.current.add(item.id);
 
         try {
-          const track = await importTrack(item.filePath);
-          if (track) {
-            if (item.youtubeId) {
-              window.electronAPI.share
-                .cacheYoutubeId(track.id, item.youtubeId)
-                .catch(err => logger.warn('Failed to cache YouTube id for imported track', err));
-            }
-            toast.success(i18n.t('downloaded', { ns: 'toast', title: track.title }));
-          } else {
-            toast.info(i18n.t('trackAlreadyInLibrary', { ns: 'toast' }));
+          if (songs) {
+            await importSongs(songs, (item.finishedAt ?? 0) < performance.timeOrigin);
+          } else if (item.filePath) {
+            await importFile(item.filePath, item.youtubeId);
           }
           // Imported (or already present): drop its persisted row so it isn't
           // re-imported on the next launch. On error we keep the row so the
@@ -328,5 +355,5 @@ export function useDownloadQueueImporter(): void {
       unsubQueue();
       unsubBatch();
     };
-  }, [importTrack]);
+  }, [importTrack, importTracks]);
 }
