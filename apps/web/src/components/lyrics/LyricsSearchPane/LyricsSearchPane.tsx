@@ -58,7 +58,10 @@ export default function LyricsSearchPane(props: ILyricsSearchPaneProps) {
           </span>
         )}
         <span id={`lyrics-result-${result.candidate.id}`} className="block">
-          <span className="block truncate text-xs tabular-nums text-muted-foreground">
+          <span
+            className="block truncate text-xs tabular-nums text-muted-foreground"
+            title={result.details}
+          >
             {result.details}
           </span>
           <span className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-muted-foreground">
