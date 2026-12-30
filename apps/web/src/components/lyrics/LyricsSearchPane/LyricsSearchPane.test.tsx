@@ -32,7 +32,7 @@ describe('LyricsSearchPane', () => {
   it('starts from the cleaned words and leaves an unknown artist out', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <LyricsSearchPane track={TRACK} lyrics={LYRICS} onPicked={() => {}} />
+        <LyricsSearchPane track={TRACK} lyrics={LYRICS} isSaving={false} onPick={() => {}} />
       </QueryClientProvider>
     );
 

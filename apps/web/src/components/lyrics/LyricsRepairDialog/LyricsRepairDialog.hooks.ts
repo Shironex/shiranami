@@ -1,6 +1,10 @@
 import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useSetLyricsContentMutation } from '@/hooks/queries/useLyricsRepair';
+import { type LyricsCandidate } from '@/hooks/queries/useLyricsSearch';
+import {
+  useLyricsContentSaving,
+  useSetLyricsContentMutation,
+} from '@/hooks/queries/useLyricsRepair';
 import { useTrackLyrics } from '@/hooks/useTrackLyrics';
 import { useLyricsRepairStore } from '@/stores/useLyricsRepairStore';
 import type { ILyricsRepairDialogView, LyricsRepairView } from './LyricsRepairDialog.types';
@@ -17,10 +21,13 @@ export function useLyricsRepairDialog(): ILyricsRepairDialogView {
   const close = useLyricsRepairStore(s => s.close);
   const lyrics = useTrackLyrics(track);
   const content = useSetLyricsContentMutation(track?.id ?? '');
-  // Null until the user chooses: timed lyrics open on timing, anything else on
-  // search.
-  const [chosen, setChosen] = useState<LyricsRepairView | null>(null);
-  const view = chosen ?? (lyrics.isLoading || lyrics.synced?.length ? 'timing' : 'search');
+  const isSaving = useLyricsContentSaving(track?.id ?? '');
+  // Timed lyrics open on timing, anything else on search. Settled once the
+  // lyrics are known, so that a change made here never swaps the pane by itself.
+  const [view, setView] = useState<LyricsRepairView | null>(null);
+  if (view === null && track && !lyrics.isLoading) {
+    setView(lyrics.synced?.length ? 'timing' : 'search');
+  }
 
   const viewsRef = useRef<HTMLDivElement>(null);
 
@@ -28,15 +35,23 @@ export function useLyricsRepairDialog(): ILyricsRepairDialogView {
     t,
     track,
     lyrics,
-    view,
+    view: view ?? 'timing',
     statusLabel: t(STATUS_KEY[lyrics.choice]),
-    isSaving: content.isPending,
-    onViewChange: setChosen,
+    isSaving,
+    onViewChange: setView,
     viewsRef,
-    onPicked: () => {
-      setChosen('timing');
-      // The pressed result unmounts; keep the keyboard on the view it opened.
-      viewsRef.current?.querySelector('button')?.focus();
+    // The mutation belongs here: the search pane is gone once it succeeds.
+    onPick: (candidate: LyricsCandidate) => {
+      content.mutate(
+        { choice: 'picked', syncedLrc: candidate.syncedLrc, plain: candidate.plain },
+        {
+          onSuccess: () => {
+            setView('timing');
+            // The pressed result unmounts; keep the keyboard on the view it opened.
+            viewsRef.current?.querySelector('button')?.focus();
+          },
+        }
+      );
     },
     onBackToAuto: () => content.mutate({ choice: 'auto' }),
     onSetNone: () => content.mutate({ choice: 'none' }),

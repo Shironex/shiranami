@@ -52,6 +52,7 @@ export default function LyricsTimingPane(props: ILyricsTimingPaneProps) {
       key={step.deltaMs}
       variant="outline"
       size="sm"
+      disabled={props.isSaving}
       onClick={() => onStep(step.deltaMs)}
       className="h-7 px-1 tabular-nums"
     >
@@ -65,7 +66,12 @@ export default function LyricsTimingPane(props: ILyricsTimingPaneProps) {
         <p aria-live="polite" className="text-sm font-medium tabular-nums">
           {offsetLabel}
         </p>
-        <Button variant="ghost" size="sm" disabled={offsetMs === 0} onClick={onReset}>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={props.isSaving || offsetMs === 0}
+          onClick={onReset}
+        >
           {t('repair.reset')}
         </Button>
       </div>
@@ -90,7 +96,7 @@ export default function LyricsTimingPane(props: ILyricsTimingPaneProps) {
       </div>
 
       <fieldset
-        disabled={!isCurrent}
+        disabled={!isCurrent || props.isSaving}
         aria-describedby="lyrics-line-hint"
         className="flex min-h-24 min-w-0 flex-1 flex-col rounded-lg border border-border/30 disabled:opacity-60"
       >

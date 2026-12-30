@@ -1,18 +1,17 @@
 import { useCallback } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useIsMutating, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import type { LyricsCandidate, LyricsChoice, LyricsRepair } from '@shiranami/contracts';
+import type { LyricsChoice, LyricsRepair } from '@shiranami/contracts';
 import { clampLyricsOffset } from '@/lib/lyrics';
 import { logger } from '@/lib/logger';
 import i18n from '@/lib/i18n';
 
-export type { LyricsCandidate, LyricsChoice, LyricsRepair } from '@shiranami/contracts';
+export type { LyricsChoice, LyricsRepair } from '@shiranami/contracts';
 
 const NO_REPAIR: LyricsRepair = { choice: 'auto', offsetMs: 0, searchTitle: '', searchArtist: '' };
 
 export const lyricsRepairKeys = {
   track: (trackId: string) => ['lyrics-repair', trackId] as const,
-  search: (title: string, artist: string) => ['lyrics-search', title, artist] as const,
 };
 
 export function useLyricsRepairQuery(trackId: string | null) {
@@ -22,22 +21,6 @@ export function useLyricsRepairQuery(trackId: string | null) {
       (await window.electronAPI?.lyrics?.repairGet?.(trackId!)) ?? NO_REPAIR,
     enabled: !!trackId,
     staleTime: Infinity,
-    networkMode: 'always',
-  });
-}
-
-/**
- * The manual search. The terms are the query key, so a slow answer to earlier
- * terms can never replace the answer to newer ones.
- */
-export function useLyricsSearchQuery(terms: { title: string; artist: string } | null) {
-  return useQuery({
-    queryKey: lyricsRepairKeys.search(terms?.title ?? '', terms?.artist ?? ''),
-    queryFn: async (): Promise<LyricsCandidate[]> =>
-      (await window.electronAPI?.lyrics?.repairSearch?.(terms!.title, terms!.artist)) ?? [],
-    enabled: terms !== null,
-    retry: false,
-    // Offline must reach the error state rather than wait forever.
     networkMode: 'always',
   });
 }
@@ -53,24 +36,38 @@ function reportSaveFailure(message: string, error: unknown) {
   toast.error(i18n.t('repair.saveFailed', { ns: 'lyrics' }), { id: 'lyrics-repair-error' });
 }
 
+// Content and offset writes of one track run in the order they were asked for,
+// so an earlier offset can never land on a newer pick.
+const repairScope = (trackId: string) => ({ id: `lyrics-repair-${trackId}` });
+const contentKey = (trackId: string) => ['lyrics-content', trackId] as const;
+
+/** Whether this track's lyrics are being changed, so its offset must wait. */
+export function useLyricsContentSaving(trackId: string): boolean {
+  return useIsMutating({ mutationKey: contentKey(trackId) }) > 0;
+}
+
 /** Change which lyrics a track shows. The offset starts again at zero. */
 export function useSetLyricsContentMutation(trackId: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
+    mutationKey: contentKey(trackId),
+    scope: repairScope(trackId),
     mutationFn: async ({ choice, syncedLrc, plain }: LyricsContent) => {
       await window.electronAPI.lyrics.repairSetContent?.(trackId, choice, syncedLrc, plain);
     },
     networkMode: 'always',
-    onSuccess: async (_data, { choice }) => {
+    onSuccess: (_data, { choice }) => {
       queryClient.setQueryData<LyricsRepair>(lyricsRepairKeys.track(trackId), previous => ({
         ...(previous ?? NO_REPAIR),
         choice,
         offsetMs: 0,
       }));
       // Cancel first: a fetch started before the change must not land after it.
-      await queryClient.cancelQueries({ queryKey: ['lyrics', trackId] });
-      await queryClient.resetQueries({ queryKey: ['lyrics', trackId] });
+      // Not awaited: the refetch may go to the network, and the save is done.
+      void queryClient
+        .cancelQueries({ queryKey: ['lyrics', trackId] })
+        .then(() => queryClient.resetQueries({ queryKey: ['lyrics', trackId] }));
     },
     onError: error => reportSaveFailure('Saving the lyrics choice failed', error),
   });
@@ -88,7 +85,7 @@ export function useLyricsOffset(trackId: string) {
     mutationFn: async (offsetMs: number) => {
       await window.electronAPI.lyrics.repairSetOffset?.(trackId, offsetMs);
     },
-    scope: { id: `lyrics-offset-${trackId}` },
+    scope: repairScope(trackId),
     networkMode: 'always',
     onError: error => {
       reportSaveFailure('Saving the lyrics offset failed', error);

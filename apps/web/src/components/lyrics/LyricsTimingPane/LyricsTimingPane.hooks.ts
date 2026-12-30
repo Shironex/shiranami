@@ -2,7 +2,7 @@ import { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useLyricsOffset } from '@/hooks/queries/useLyricsRepair';
 import { useActiveLineIndex } from '@/lib/lyrics';
-import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { currentTimeRef, usePlaybackStore } from '@/stores/usePlaybackStore';
 import type { ILyricsTimingPaneProps, ILyricsTimingPaneView } from './LyricsTimingPane.types';
 
 const STEPS_MS = [-500, -100, 100, 500] as const;
@@ -28,7 +28,8 @@ export function useLyricsTimingPane({
     (time: number) => {
       // `time` already carries the current shift.
       const untouched = time * 1000 - offsetMs;
-      setOffset(usePlaybackStore.getState().currentTime * 1000 - untouched);
+      // The ref moves every frame; the store only a few times a second.
+      setOffset(currentTimeRef.current * 1000 - untouched);
     },
     [offsetMs, setOffset]
   );
@@ -51,7 +52,7 @@ export function useLyricsTimingPane({
     onStep: stepOffset,
     onReset: () => setOffset(0),
     onTogglePlay: togglePlay,
-    onReplay: () => seek(Math.max(0, usePlaybackStore.getState().currentTime - REPLAY_SECONDS)),
+    onReplay: () => seek(Math.max(0, currentTimeRef.current - REPLAY_SECONDS)),
     onLineStartsNow,
   };
 }

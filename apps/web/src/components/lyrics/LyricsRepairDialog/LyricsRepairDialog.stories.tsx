@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { expect, userEvent, within } from 'storybook/test';
 import { lyricsKeys } from '@/hooks/queries/useLyrics';
 import { lyricsRepairKeys } from '@/hooks/queries/useLyricsRepair';
+import { lyricsSearchKey } from '@/hooks/queries/useLyricsSearch';
 import type { Track } from '@/stores/types';
 import { useLyricsRepairStore } from '@/stores/useLyricsRepairStore';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
@@ -66,10 +67,7 @@ function seededClient(synced: typeof SYNCED | null, plain: string | null = null)
     searchTitle: 'Midnight study session',
     searchArtist: 'Lofi Collective',
   });
-  client.setQueryData(
-    lyricsRepairKeys.search('Midnight study session', 'Lofi Collective'),
-    RESULTS
-  );
+  client.setQueryData(lyricsSearchKey('Midnight study session', 'Lofi Collective'), RESULTS);
   return client;
 }
 

@@ -1,5 +1,6 @@
 import type { RefObject } from 'react';
 import type { useTranslation } from 'react-i18next';
+import type { LyricsCandidate } from '@/hooks/queries/useLyricsSearch';
 import type { useTrackLyrics } from '@/hooks/useTrackLyrics';
 import type { Track } from '@/stores/types';
 
@@ -15,7 +16,7 @@ export interface ILyricsRepairDialogView {
   readonly isSaving: boolean;
   readonly viewsRef: RefObject<HTMLDivElement | null>;
   readonly onViewChange: (view: LyricsRepairView) => void;
-  readonly onPicked: () => void;
+  readonly onPick: (candidate: LyricsCandidate) => void;
   readonly onBackToAuto: () => void;
   readonly onSetNone: () => void;
   readonly onClose: () => void;

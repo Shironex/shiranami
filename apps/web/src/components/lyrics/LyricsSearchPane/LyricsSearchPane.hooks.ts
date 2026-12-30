@@ -1,18 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatDuration } from '@shiranami/shared';
-import {
-  useLyricsSearchQuery,
-  useSetLyricsContentMutation,
-  type LyricsCandidate,
-} from '@/hooks/queries/useLyricsRepair';
+import { useLyricsSearchQuery } from '@/hooks/queries/useLyricsSearch';
 import { isSameWords, previewLines, sortCandidates } from '@/lib/lyricsSearch';
 import type { ILyricsSearchPaneProps, ILyricsSearchPaneView } from './LyricsSearchPane.types';
 
 export function useLyricsSearchPane({
   track,
   lyrics,
-  onPicked,
+  isSaving,
+  onPick,
 }: ILyricsSearchPaneProps): ILyricsSearchPaneView {
   const { t } = useTranslation('lyrics');
   // Null until edited, so the cleaned prefill can arrive after first paint.
@@ -24,7 +21,6 @@ export function useLyricsSearchPane({
 
   const { choice, synced, plain } = lyrics;
   const search = useLyricsSearchQuery(terms);
-  const content = useSetLyricsContentMutation(track.id);
 
   const results = useMemo(() => {
     if (!search.data) return null;
@@ -62,13 +58,6 @@ export function useLyricsSearchPane({
     else setTerms(next);
   };
 
-  const onPick = (candidate: LyricsCandidate) => {
-    content.mutate(
-      { choice: 'picked', syncedLrc: candidate.syncedLrc, plain: candidate.plain },
-      { onSuccess: onPicked }
-    );
-  };
-
   return {
     t,
     title,
@@ -77,7 +66,7 @@ export function useLyricsSearchPane({
     isSearching: search.isFetching,
     isError: search.isError,
     results,
-    isSaving: content.isPending,
+    isSaving,
     onTitleChange: setTitle,
     onArtistChange: setArtist,
     onSubmit,

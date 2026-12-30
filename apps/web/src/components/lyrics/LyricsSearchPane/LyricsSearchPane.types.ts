@@ -1,13 +1,14 @@
 import type { useTranslation } from 'react-i18next';
-import type { LyricsCandidate } from '@/hooks/queries/useLyricsRepair';
+import type { LyricsCandidate } from '@/hooks/queries/useLyricsSearch';
 import type { useTrackLyrics } from '@/hooks/useTrackLyrics';
 import type { Track } from '@/stores/types';
 
 export interface ILyricsSearchPaneProps {
   readonly track: Track;
   readonly lyrics: ReturnType<typeof useTrackLyrics>;
-  /** A result was saved for the song. */
-  readonly onPicked: () => void;
+  /** The song's lyrics are being changed. */
+  readonly isSaving: boolean;
+  readonly onPick: (candidate: LyricsCandidate) => void;
 }
 
 export interface ILyricsResult {

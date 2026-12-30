@@ -32,7 +32,7 @@ describe('LyricsTimingPane', () => {
   it('shows untimed lyrics with no shift controls', () => {
     render(
       <QueryClientProvider client={new QueryClient()}>
-        <LyricsTimingPane track={TRACK} lyrics={LYRICS} />
+        <LyricsTimingPane track={TRACK} lyrics={LYRICS} isSaving={false} />
       </QueryClientProvider>
     );
 

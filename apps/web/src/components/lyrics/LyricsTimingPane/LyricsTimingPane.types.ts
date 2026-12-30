@@ -5,6 +5,8 @@ import type { Track } from '@/stores/types';
 export interface ILyricsTimingPaneProps {
   readonly track: Track;
   readonly lyrics: ReturnType<typeof useTrackLyrics>;
+  /** The song's lyrics are being changed, so there is nothing to shift yet. */
+  readonly isSaving: boolean;
 }
 
 export interface ILyricsTimingPaneView {

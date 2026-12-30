@@ -22,7 +22,7 @@ export default function LyricsRepairDialog() {
     isSaving,
     viewsRef,
     onViewChange,
-    onPicked,
+    onPick,
     onBackToAuto,
     onSetNone,
     onClose,
@@ -66,9 +66,9 @@ export default function LyricsRepairDialog() {
         {/* Scrolls as one in a short window, such as the mini player's. */}
         <div className="-mx-1 flex min-h-0 flex-1 flex-col overflow-y-auto px-1">
           {view === 'timing' ? (
-            <LyricsTimingPane track={track} lyrics={lyrics} />
+            <LyricsTimingPane track={track} lyrics={lyrics} isSaving={isSaving} />
           ) : (
-            <LyricsSearchPane track={track} lyrics={lyrics} onPicked={onPicked} />
+            <LyricsSearchPane track={track} lyrics={lyrics} isSaving={isSaving} onPick={onPick} />
           )}
         </div>
 
