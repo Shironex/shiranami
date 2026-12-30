@@ -849,7 +849,7 @@
     "updateFfmpeg": "Update ffmpeg",
     "ffmpegLatest": "ffmpeg is already on the latest release.",
     "ffmpegInstallHint": "Install missing tools above to add ffmpeg automatically.",
-    "ffmpegRecommendedNote": "ffmpeg enables MP3 conversion and thumbnail embedding for downloads. Without it, audio downloads as webm or opus.",
+    "ffmpegRecommendedNote": "ffmpeg enables MP3 conversion and thumbnail embedding for downloads. Without it, audio is saved as m4a when the site has it.",
     "binaryPath": "Binary path",
     "downloadingYtdlp": "Downloading yt-dlp...",
     "downloadingFfmpeg": "Downloading ffmpeg...",

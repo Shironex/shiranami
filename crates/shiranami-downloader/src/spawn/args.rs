@@ -172,7 +172,9 @@ pub fn download(
     } else {
         // No `--add-metadata`: yt-dlp writes tags with ffmpeg, and fails the
         // whole download when there is none.
-        argv.extend(owned(&["-f", "bestaudio"]));
+        // M4a first: the best one is usually Opus in WebM, which this app
+        // can neither tag nor draw a waveform for.
+        argv.extend(owned(&["-f", "bestaudio[ext=m4a]/bestaudio"]));
     }
 
     argv.extend(owned(&[
@@ -392,7 +394,7 @@ mod tests {
             vec![
                 "--ignore-config",
                 "-f",
-                "bestaudio",
+                "bestaudio[ext=m4a]/bestaudio",
                 "--no-warnings",
                 "--newline",
                 "--print-to-file",

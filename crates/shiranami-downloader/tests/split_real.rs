@@ -130,6 +130,17 @@ impl Scene {
             .await;
         scene
             .ffmpeg(&[
+                "-i",
+                &scene.at("mix.webm"),
+                "-c:a",
+                "aac",
+                "-b:a",
+                "24k",
+                &scene.at("mix.m4a"),
+            ])
+            .await;
+        scene
+            .ffmpeg(&[
                 "-f",
                 "lavfi",
                 "-i",
@@ -173,8 +184,12 @@ impl Scene {
                 "extractor": "youtube", "extractor_key": "Youtube",
                 "webpage_url": "https://www.youtube.com/watch?v=abcdefghijk",
                 "duration": self.seconds, "uploader": "Some Channel", "upload_date": "20240102",
-                "formats": [{"format_id": "251", "url": file("mix.webm"), "ext": "webm",
-                             "vcodec": "none", "acodec": "opus"}],
+                "formats": [
+                    {"format_id": "140", "url": file("mix.m4a"), "ext": "m4a", "abr": 129,
+                     "container": "m4a_dash", "vcodec": "none", "acodec": "mp4a.40.2"},
+                    {"format_id": "251", "url": file("mix.webm"), "ext": "webm", "abr": 140,
+                     "vcodec": "none", "acodec": "opus"},
+                ],
                 "thumbnails": [{"url": file("cover.png")}],
                 "chapters": [
                     {"start_time": 0, "end_time": 20, "title": "One"},
@@ -345,7 +360,8 @@ async fn a_broken_service_still_gives_every_song() {
     }
 }
 
-/// The one thing on offer without the app's own ffmpeg has to work.
+/// The one thing on offer without the app's own ffmpeg has to work, and give a
+/// file the library can read.
 #[tokio::test]
 async fn without_ffmpeg_one_file_still_downloads() {
     let Some(bin) = installed() else { return };
@@ -356,8 +372,6 @@ async fn without_ffmpeg_one_file_still_downloads() {
         .download(&scene.request(true), &Quiet, &CancellationToken::new())
         .await
         .expect("downloaded");
-    assert_eq!(path.file_name().expect("a name"), "My Mix.webm");
-    let source = std::fs::metadata(scene.at("mix.webm")).expect("the source");
-    let written = std::fs::metadata(&path).expect("written");
-    assert_eq!(written.len(), source.len(), "untouched");
+    assert_eq!(path.file_name().expect("a name"), "My Mix.m4a");
+    assert_lasts(&path, 30.0);
 }
