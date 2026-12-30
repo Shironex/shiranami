@@ -55,13 +55,8 @@ export function usePlayerBar(): IPlayerBarView {
   const showWaveformSeekbar = useInterfaceStore(s => s.playerWaveformSeekbar);
 
   const hasUtilityButtons =
-    showSleepTimer ||
-    showEqualizer ||
-    showAmbience ||
-    showSpeed ||
-    showCompactButton ||
-    showVisualizerButton;
-  const hasButtonCluster = hasUtilityButtons || showLyricsButton || showQueueButton;
+    showSleepTimer || showEqualizer || showAmbience || showCompactButton || showVisualizerButton;
+  const hasButtonCluster = hasUtilityButtons || showSpeed || showLyricsButton || showQueueButton;
 
   const isRadio = Boolean(currentTrack && isRadioTrack(currentTrack.filePath));
   const showSeekRow = !isRadio;

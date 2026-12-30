@@ -1,5 +1,5 @@
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
-import { NORMAL_SPEED, matchSpeedPreset, useSpeedStore } from '@/stores/useSpeedStore';
+import { NORMAL_SPEED, useSpeedStore } from '@/stores/useSpeedStore';
 import { isRadioTrack } from '@/lib/utils';
 
 /** Just enough of a track to tell a library song from a stream. */
@@ -48,10 +48,4 @@ export function useFollowsSpeed(): boolean {
 export function useEffectiveSpeed(): number {
   const speed = useSpeedStore(s => s.speed);
   return useFollowsSpeed() ? speed : NORMAL_SPEED;
-}
-
-/** Whether speed or reverb is changing how the current track sounds, reactive. */
-export function useSpeedActive(): boolean {
-  const isOn = useSpeedStore(s => matchSpeedPreset(s) !== 'normal');
-  return useFollowsSpeed() && isOn;
 }

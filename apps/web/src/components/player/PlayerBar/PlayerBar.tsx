@@ -201,18 +201,17 @@ export default function PlayerBar() {
                       the sidebar) has room for the whole cluster: below that it
                       would run into the transport buttons. */}
                   {hasUtilityButtons && (
-                    <div className="flex items-center gap-0.5 @min-[1024px]:hidden">
+                    <div className="flex items-center gap-0.5 @min-[960px]:hidden">
                       <PlayerOverflowMenu />
                     </div>
                   )}
 
                   {/* Expanded inline once it fits */}
                   {hasUtilityButtons && (
-                    <div className="hidden @min-[1024px]:flex items-center gap-0.5">
+                    <div className="hidden @min-[960px]:flex items-center gap-0.5">
                       {showSleepTimer && <SleepTimer />}
                       {showEqualizer && <EqualizerPanel />}
                       {showAmbience && <AmbienceMixer />}
-                      {showSpeed && <SpeedControl />}
                       {showCompactButton && (
                         <Tooltip>
                           <TooltipTrigger asChild>
@@ -242,6 +241,9 @@ export default function PlayerBar() {
                       )}
                     </div>
                   )}
+
+                  {/* Never collapses: its readout is the sign that songs sound different */}
+                  {showSpeed && <SpeedControl />}
 
                   {/* Highest-priority actions — hideable, but shown by default */}
                   {showLyricsButton && (
@@ -280,7 +282,11 @@ export default function PlayerBar() {
                   )}
                 </div>
               )}
-              {showVolume && <VolumeControl sliderClassName="w-20" />}
+              {/* Shorter just past the point where the cluster unfolds, to keep it
+                  clear of the transport buttons. */}
+              {showVolume && (
+                <VolumeControl sliderClassName="w-20 @min-[960px]:w-14 @min-[1024px]:w-20" />
+              )}
             </div>
             {/* Phantom seek-row lane: h-7 matches WaveformSeekbar's canvas,
                 h-3 matches SeekBar's py-1 + h-1 track. */}

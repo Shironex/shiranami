@@ -12,7 +12,6 @@ function seedMenu(visualizerOn: boolean): void {
     playerSleepTimer: true,
     playerEqualizer: true,
     playerAmbience: true,
-    playerSpeed: true,
     playerCompactButton: true,
     playerVisualizerButton: true,
   });
@@ -21,7 +20,7 @@ function seedMenu(visualizerOn: boolean): void {
 
 /**
  * player · PlayerOverflowMenu. The narrow-width "More" popover that collapses the
- * secondary player controls — sleep timer, equalizer, speed, compact mode, and the
+ * secondary player controls — sleep timer, equalizer, compact mode, and the
  * visualizer toggle — behind a single icon button. It mirrors the PlayerBar
  * element-visibility toggles (`useInterfaceStore`) so a hidden control stays
  * hidden here too, and reflects the visualizer state from `useUIStore`. The
@@ -67,7 +66,6 @@ export const Default: Story = {
     // Popover content portals to body — query the collapsed controls via screen.
     await expect(await screen.findByRole('button', { name: 'Sleep timer' })).toBeInTheDocument();
     await expect(screen.getByRole('button', { name: 'Equalizer' })).toBeInTheDocument();
-    await expect(screen.getByRole('button', { name: 'Speed' })).toBeInTheDocument();
     await expect(screen.getByRole('button', { name: 'Compact mode' })).toBeInTheDocument();
     await expect(screen.getByRole('button', { name: 'Toggle visualizer' })).toBeInTheDocument();
   },

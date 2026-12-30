@@ -3,9 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useInterfaceStore } from '@/stores/useInterfaceStore';
 import { useUIStore } from '@/stores/useUIStore';
-import { usePlaybackStore } from '@/stores/usePlaybackStore';
-import { useSpeedStore } from '@/stores/useSpeedStore';
-import type { Track } from '@/stores/types';
 import { useCompactStore } from '@/stores/useCompactStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -29,13 +26,10 @@ function reset(): void {
     playerSleepTimer: true,
     playerEqualizer: true,
     playerAmbience: true,
-    playerSpeed: true,
     playerCompactButton: true,
     playerVisualizerButton: true,
   });
   useUIStore.setState({ showVisualizer: false });
-  usePlaybackStore.setState({ currentTrack: null });
-  useSpeedStore.getState().applyPreset('normal');
 }
 
 beforeEach(reset);
@@ -52,21 +46,6 @@ describe('PlayerOverflowMenu', () => {
     expect(screen.getByTestId('eq-panel')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Compact mode' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Toggle visualizer' })).toBeInTheDocument();
-  });
-
-  it('marks the trigger while the speed is changing the song', () => {
-    usePlaybackStore.setState({ currentTrack: { id: 't', filePath: '/music/a.mp3' } as Track });
-    const { rerender } = renderMenu();
-    const dot = () => screen.getByRole('button', { name: 'More' }).querySelector('span');
-    expect(dot()).toBeNull();
-
-    useSpeedStore.getState().applyPreset('slowed');
-    rerender(
-      <TooltipProvider>
-        <PlayerOverflowMenu />
-      </TooltipProvider>
-    );
-    expect(dot()).not.toBeNull();
   });
 
   it('enters compact mode when the compact entry is pressed', async () => {

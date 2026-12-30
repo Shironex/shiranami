@@ -35,9 +35,9 @@ const PLAYER_UTILITY_ICONS: ReadonlyArray<{ key: PlayerElementKey; Icon: LucideI
   { key: 'playerSleepTimer', Icon: Moon },
   { key: 'playerEqualizer', Icon: SlidersHorizontal },
   { key: 'playerAmbience', Icon: CloudRain },
-  { key: 'playerSpeed', Icon: Gauge },
   { key: 'playerCompactButton', Icon: Minimize2 },
   { key: 'playerVisualizerButton', Icon: AudioLines },
+  { key: 'playerSpeed', Icon: Gauge },
   { key: 'playerLyricsButton', Icon: Mic2 },
   { key: 'playerQueueButton', Icon: ListMusic },
 ];

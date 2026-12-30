@@ -60,6 +60,8 @@ export interface INowPlayingViewView {
   readonly tempoKeyLine: string | null;
   /** Whether the waveform seekbar is shown instead of the plain seek bar. */
   readonly showWaveformSeekbar: boolean;
+  /** Whether the speed and reverb control sits next to the volume. */
+  readonly showSpeed: boolean;
   /** The active right-column panel, or null when the panel is hidden. */
   readonly panel: NowPlayingPanel;
   /** Whether any panel is visible — drives the two-column vs centered layout. */

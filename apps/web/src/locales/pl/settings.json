@@ -786,7 +786,7 @@
         "playerAmbience": "Przycisk dźwięków tła",
         "playerAmbienceDesc": "Otwiera mikser dźwięków tła: deszcz, trzaski winylu, kominek i inne",
         "playerSpeed": "Przycisk tempa",
-        "playerSpeedDesc": "Zwolnione, przyspieszone i pogłos, także w trybie kompaktowym. Zawsze widoczny, gdy coś jest włączone",
+        "playerSpeedDesc": "Zwolnione, przyspieszone i pogłos, także w widoku Teraz odtwarzane i trybie kompaktowym. Zawsze widoczny, gdy coś jest włączone",
         "playerCompactButton": "Przycisk trybu kompaktowego",
         "playerCompactButtonDesc": "Zmniejsza aplikację do mini odtwarzacza (Ctrl+Shift+M nadal działa)",
         "playerVisualizerButton": "Przycisk wizualizera",
