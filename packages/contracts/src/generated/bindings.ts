@@ -3398,6 +3398,11 @@ export type RecordPlayInput = {
 	/**  How many seconds of it were actually heard. */
 	playedSeconds: number,
 	/**
+	 *  How long the listener spent hearing them: `played_seconds` at the speed
+	 *  it was played at. Only dates the scrobble; absent means normal speed.
+	 */
+	realSeconds?: number | null,
+	/**
 	 *  Track length in seconds, or `null` when unknown (a radio stream).
 	 * 
 	 *  Nullable rather than optional: the renderer always sends the key, and

@@ -132,6 +132,7 @@ async fn recording_a_play_into_an_adopted_database_bumps_the_v1_play_count() {
         &shiranami_core::models::RecordPlayInput {
             track_id: "t1".to_owned(),
             played_seconds: 201.5,
+            real_seconds: None,
             duration: Some(201.5),
             source: None,
         },
