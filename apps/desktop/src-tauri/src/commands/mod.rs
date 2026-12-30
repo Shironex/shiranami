@@ -58,6 +58,7 @@ pub mod health;
 pub mod library;
 pub mod loudness;
 pub mod lyrics;
+pub mod lyrics_repair;
 pub mod media;
 pub mod metadata;
 pub mod playlist;

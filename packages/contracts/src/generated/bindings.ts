@@ -1042,8 +1042,12 @@ export const commands = {
 	 *  The five arguments are v1's, in v1's order. `album`, `duration` and
 	 *  `filePath` are optional: a radio stream has none of the three, and the
 	 *  service falls back to LRCLIB alone when there is no path to probe beside.
+	 * 
+	 *  `trackId` names a library row. When the user repaired that track's lyrics
+	 *  (`picked` or `none`), the stored answer is returned and no file, cache or
+	 *  network is consulted, so nothing is written back either.
 	 */
-	lyricsFetch: (title: string, artist: string, album: string | null, duration: number | null, filePath: string | null) => __TAURI_INVOKE<LyricsResult>("lyrics_fetch", { title, artist, album, duration, filePath }),
+	lyricsFetch: (title: string, artist: string, album: string | null, duration: number | null, filePath: string | null, trackId: string | null) => __TAURI_INVOKE<LyricsResult>("lyrics_fetch", { title, artist, album, duration, filePath, trackId }),
 	/**
 	 *  `lyrics:save-batch` — fetch and save lyrics for a set of tracks.
 	 * 
@@ -1063,6 +1067,21 @@ export const commands = {
 	 *  `enrich::slot` records from v1.
 	 */
 	lyricsSaveCancel: () => __TAURI_INVOKE<null>("lyrics_save_cancel"),
+	/**  `lyrics:repair-get` — one track's repair and its search prefill. */
+	lyricsRepairGet: (trackId: string) => __TAURI_INVOKE<LyricsRepair>("lyrics_repair_get", { trackId }),
+	/**
+	 *  `lyrics:repair-search` — candidates for a title and artist the user typed.
+	 * 
+	 *  The song's tags are not involved: the two strings are the whole query.
+	 */
+	lyricsRepairSearch: (title: string, artist: string) => __TAURI_INVOKE<LyricsCandidate[]>("lyrics_repair_search", { title, artist }),
+	/**
+	 *  `lyrics:repair-set-content` — pick a result, declare the song lyric-less, or
+	 *  go back to automatic. Each resets the offset.
+	 */
+	lyricsRepairSetContent: (trackId: string, choice: LyricsChoice, syncedLrc: string | null, plain: string | null) => __TAURI_INVOKE<null>("lyrics_repair_set_content", { trackId, choice, syncedLrc, plain }),
+	/**  `lyrics:repair-set-offset` — shift this track's timed lines. */
+	lyricsRepairSetOffset: (trackId: string, offsetMs: number) => __TAURI_INVOKE<null>("lyrics_repair_set_offset", { trackId, offsetMs }),
 	/**
 	 *  `media:playback-state` — show this track on every OS surface.
 	 * 
@@ -2783,6 +2802,45 @@ export type LyricsBatchTrack = {
 	album?: string | null,
 	/**  Track length in seconds, as a matching hint. */
 	durationSeconds?: number | null,
+};
+
+/**  One search result the user can pick. */
+export type LyricsCandidate = {
+	/**  The directory's record id. */
+	id: number,
+	/**  Song title as the directory has it. */
+	title: string,
+	/**  Artist as the directory has it. */
+	artist: string,
+	/**  Album, when the record names one. */
+	album: string | null,
+	/**  Length in seconds, when the record has one. */
+	durationSeconds: number | null,
+	/**  The timed document, when the record has usable timed lines. */
+	syncedLrc: string | null,
+	/**  Plain text, when the record has it. */
+	plain: string | null,
+};
+
+/**  Which lyrics a track shows, as the user last chose. */
+export type LyricsChoice = 
+/**  The automatic source ladder. */
+"auto" | 
+/**  A result the user picked from a search. */
+"picked" | 
+/**  The user said this song has no lyrics. */
+"none";
+
+/**  A track's lyrics repair, plus what to prefill a new search with. */
+export type LyricsRepair = {
+	/**  Which lyrics the track shows. */
+	choice: LyricsChoice,
+	/**  Shift for timed lines in milliseconds, positive meaning later. */
+	offsetMs: number,
+	/**  The track's title with upload noise removed. */
+	searchTitle: string,
+	/**  The track's artist, or empty when the tags name none. */
+	searchArtist: string,
 };
 
 /**  The `lyrics:fetch` result. */

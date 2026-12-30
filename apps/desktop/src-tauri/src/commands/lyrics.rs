@@ -68,6 +68,7 @@ use tauri::{AppHandle, State};
 use tauri_specta::Event as _;
 use tokio_util::sync::CancellationToken;
 
+use super::lyrics_repair::{chosen_track_ids, repaired_result};
 use crate::error::{CommandResult, WireResultExt as _, bad_request, not_booted};
 use crate::events::LyricsSaveProgress as LyricsSaveProgressEvent;
 use crate::state::AppState;
@@ -106,6 +107,10 @@ pub const LYRICS_SAVE_DISABLED_CODE: &str = "lyrics.save_disabled";
 /// The five arguments are v1's, in v1's order. `album`, `duration` and
 /// `filePath` are optional: a radio stream has none of the three, and the
 /// service falls back to LRCLIB alone when there is no path to probe beside.
+///
+/// `trackId` names a library row. When the user repaired that track's lyrics
+/// (`picked` or `none`), the stored answer is returned and no file, cache or
+/// network is consulted, so nothing is written back either.
 #[tauri::command]
 #[specta::specta]
 pub async fn lyrics_fetch(
@@ -115,7 +120,14 @@ pub async fn lyrics_fetch(
     album: Option<String>,
     duration: Option<f64>,
     file_path: Option<String>,
+    track_id: Option<String>,
 ) -> CommandResult<LyricsResult> {
+    if let Some(track_id) = track_id
+        && let Some(repaired) = repaired_result(&state, &track_id).await?
+    {
+        return Ok(repaired);
+    }
+
     let request = build_request(title, artist, album, duration, file_path)?;
 
     let service = state
@@ -173,7 +185,16 @@ pub async fn lyrics_save_batch(
     let emit_app = app.clone();
     let progress = move |progress: LyricsBatchProgress| emit(&emit_app, progress);
 
-    Ok(save_lyrics_for_tracks(&service, &tracks, guard.token(), &progress).await)
+    // A track whose lyrics the user chose must not get an automatic lyric file:
+    // that file would hold the very match they replaced or refused.
+    let chosen = chosen_track_ids(&state).await?;
+    let (left_alone, pending): (Vec<_>, Vec<_>) = tracks
+        .into_iter()
+        .partition(|track| chosen.contains(&track.id));
+
+    let mut summary = save_lyrics_for_tracks(&service, &pending, guard.token(), &progress).await;
+    summary.skipped += left_alone.len();
+    Ok(summary)
 }
 
 /// Emit one progress tick.
@@ -193,7 +214,7 @@ fn emit(app: &AppHandle, progress: LyricsBatchProgress) {
 }
 
 /// The service, or the not-booted error every lyrics command answers with.
-fn lyrics_service(state: &AppState) -> CommandResult<std::sync::Arc<LyricsService>> {
+pub(super) fn lyrics_service(state: &AppState) -> CommandResult<std::sync::Arc<LyricsService>> {
     state
         .deferred()
         .lyrics
