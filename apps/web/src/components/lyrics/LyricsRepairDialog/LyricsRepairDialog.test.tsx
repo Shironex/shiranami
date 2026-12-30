@@ -161,6 +161,7 @@ describe('LyricsRepairDialog', () => {
     await waitFor(() =>
       expect(api().repairSetContent).toHaveBeenCalledWith('track-1', 'none', undefined, undefined)
     );
+    expect(screen.getByRole('button', { name: 'Timing', pressed: true })).toHaveFocus();
     await user.click(await screen.findByRole('button', { name: 'Back to automatic' }));
     await waitFor(() =>
       expect(api().repairSetContent).toHaveBeenLastCalledWith(

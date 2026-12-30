@@ -30,6 +30,9 @@ export function useLyricsRepairDialog(): ILyricsRepairDialogView {
   }
 
   const viewsRef = useRef<HTMLDivElement>(null);
+  // For an action whose own button goes away once it succeeds.
+  const focusViews = () =>
+    viewsRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
 
   return {
     t,
@@ -53,8 +56,8 @@ export function useLyricsRepairDialog(): ILyricsRepairDialogView {
         }
       );
     },
-    onBackToAuto: () => content.mutate({ choice: 'auto' }),
-    onSetNone: () => content.mutate({ choice: 'none' }),
+    onBackToAuto: () => content.mutate({ choice: 'auto' }, { onSuccess: focusViews }),
+    onSetNone: () => content.mutate({ choice: 'none' }, { onSuccess: focusViews }),
     onClose: close,
   };
 }

@@ -27,16 +27,32 @@ export default function LyricsSearchPane(props: ILyricsSearchPaneProps) {
         disabled={isSaving}
         onClick={() => onPick(result.candidate)}
         aria-label={result.actionLabel}
-        aria-describedby={`lyrics-result-${result.candidate.id}`}
+        aria-describedby={[
+          `lyrics-result-kind-${result.candidate.id}`,
+          result.inUse && `lyrics-result-used-${result.candidate.id}`,
+          `lyrics-result-${result.candidate.id}`,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         aria-current={result.inUse || undefined}
         className="focus-ring block w-full rounded-lg px-2 py-2 text-left hover:bg-accent disabled:opacity-50"
       >
         <span className="flex items-baseline justify-between gap-2">
-          <span className="min-w-0 truncate text-sm font-medium">{result.heading}</span>
-          <span className="shrink-0 text-xs text-muted-foreground">{result.kind}</span>
+          <span className="min-w-0 truncate text-sm font-medium" title={result.heading}>
+            {result.heading}
+          </span>
+          <span
+            id={`lyrics-result-kind-${result.candidate.id}`}
+            className="shrink-0 text-xs text-muted-foreground"
+          >
+            {result.kind}
+          </span>
         </span>
         {result.inUse && (
-          <span className="flex items-center gap-1 text-xs font-medium text-primary">
+          <span
+            id={`lyrics-result-used-${result.candidate.id}`}
+            className="flex items-center gap-1 text-xs font-medium text-primary"
+          >
             <Check className="size-3" aria-hidden="true" />
             {t('repair.inUse')}
           </span>
