@@ -21,7 +21,8 @@ use crate::download::runner::{
 };
 use crate::error::DownloaderError;
 use crate::spawn::{ProcessSpec, classify, mix_args};
-use crate::split::staging::{Staging, publish};
+use crate::split::publish::publish;
+use crate::split::staging::Staging;
 
 /// What yt-dlp prints before it asks SponsorBlock.
 const ASKING: &str = "[SponsorBlock]";

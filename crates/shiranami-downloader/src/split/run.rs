@@ -17,8 +17,9 @@ use crate::download::runner::{
 };
 use crate::error::DownloaderError;
 use crate::spawn::{ProcessSpec, classify, mix_args};
+use crate::split::publish::publish;
 use crate::split::ranges::{Range, keep};
-use crate::split::staging::{Staging, publish};
+use crate::split::staging::Staging;
 use crate::split::{names, tags};
 
 /// Songs being encoded at once, across every split. Each is one busy core, and

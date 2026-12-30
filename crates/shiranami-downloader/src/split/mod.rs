@@ -7,10 +7,12 @@
 //! encode everything twice.
 //!
 //! [`names`] makes paths out of titles, [`ranges`] decides which parts of the
-//! audio a song keeps, [`tags`] what it is called, and [`staging`] moves the
-//! finished set into the downloads folder, all or none.
+//! audio a song keeps, [`tags`] what it is called, [`staging`] is the
+//! work folder, and [`publish`] moves the finished set into the downloads
+//! folder, all or none.
 
 pub mod names;
+pub mod publish;
 pub mod ranges;
 pub mod staging;
 pub mod tags;
