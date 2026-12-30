@@ -224,6 +224,12 @@ async fn accrue_companion_xp(
     }
 }
 
+/// The real time a play took, which is what dates its start. History counts
+/// seconds of the song, and at any speed but normal the two are not the same.
+fn heard_for(input: &RecordPlayInput) -> f64 {
+    input.real_seconds.unwrap_or(input.played_seconds)
+}
+
 /// Hand the play to the scrobbler, if there is one and the play qualifies.
 ///
 /// Extracted so [`db_history_record_play`] reads as "write the row, then
@@ -257,7 +263,7 @@ fn scrobble(
         // renderer reports the decoder's idea of the duration, which for a VBR
         // file can differ from the tag both backends will be matching against.
         duration_seconds: track.duration.or(input.duration),
-        started_at: play_start_timestamp(now_ms, recorded.entry.played_seconds),
+        started_at: play_start_timestamp(now_ms, heard_for(input)),
     };
 
     let pool = state.pool().clone();
@@ -391,6 +397,36 @@ mod tests {
         .id
     }
 
+    /// A 240 s song, heard whole. Dated by its song seconds it would start 103 s
+    /// late when slowed, and 55 s early, over the previous scrobble, when sped up.
+    #[test]
+    fn a_scrobble_starts_when_the_listener_pressed_play_at_any_speed() {
+        const STARTED: i64 = 1_700_000_000;
+        for speed in [0.7, 1.0, 1.3] {
+            let real_seconds = 240.0 / speed;
+            let input = RecordPlayInput {
+                played_seconds: 240.0,
+                real_seconds: Some(real_seconds),
+                ..RecordPlayInput::default()
+            };
+            let now_ms = STARTED * 1_000 + (real_seconds * 1_000.0) as i64;
+            let started_at = play_start_timestamp(now_ms, heard_for(&input));
+            assert!(
+                (started_at - STARTED).abs() <= 1,
+                "{speed}x: {started_at} is not {STARTED}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_play_without_real_seconds_was_heard_at_normal_speed() {
+        let input = RecordPlayInput {
+            played_seconds: 30.0,
+            ..RecordPlayInput::default()
+        };
+        assert_eq!(heard_for(&input), 30.0);
+    }
+
     /// The six channels back to back over one `AppState`. A command that leaked
     /// the pool's single connection would not fail here, it would **hang**, so
     /// the body runs under a timeout and a hang is reported as a named failure.
@@ -416,6 +452,7 @@ mod tests {
                     &RecordPlayInput {
                         track_id: track_id.clone(),
                         played_seconds: 200.0,
+                        real_seconds: None,
                         duration: Some(200.0),
                         source: None,
                     },
@@ -477,6 +514,7 @@ mod tests {
             &RecordPlayInput {
                 track_id,
                 played_seconds: 200.0,
+                real_seconds: None,
                 duration: Some(200.0),
                 source: None,
             },

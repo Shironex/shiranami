@@ -1,8 +1,12 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useDecorativeMotion } from '@/hooks/useDecorativeMotion';
 import { BEAT_PROPS, breathingPeriods, type IBreathingPeriods } from '@/lib/tempoBreathing';
+
+/** How long the speed has to rest before the breathing follows it. */
+const SPEED_SETTLE_MS = 400;
 
 export interface ITempoBreathing {
   /** Breathing engages: BPM known, toggle on, decorative motion allowed. */
@@ -12,17 +16,35 @@ export interface ITempoBreathing {
 }
 
 /**
+ * The playback speed once it has stopped moving. Dragging the slider would
+ * otherwise re-write the running animations' durations on every step, the same
+ * phase strobing the publisher below avoids between tracks.
+ */
+function useSettledSpeed(): number {
+  const speed = useSpeedStore(s => s.speed);
+  const [settled, setSettled] = useState(speed);
+  useEffect(() => {
+    const timer = setTimeout(() => setSettled(speed), SPEED_SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [speed]);
+  return settled;
+}
+
+/**
  * Read side of tempo-locked breathing: derives whether the app breathes with
- * the current track and at which periods. Inactive whenever the track has no
- * stored BPM (unanalysed, undetectable, or a radio stream), the settings
- * toggle is off, or decorative motion is suppressed (reduced motion or
- * low-performance mode) — consumers then keep their fixed-period animations.
+ * the current track and at which periods, at the tempo it is heard at (the
+ * stored BPM times the playback speed; streams carry no BPM). Inactive whenever
+ * the track has no stored BPM (unanalysed, undetectable, or a radio stream),
+ * the settings toggle is off, or decorative motion is suppressed (reduced
+ * motion or low-performance mode); consumers then keep their fixed-period
+ * animations.
  */
 export function useTempoBreathing(): ITempoBreathing {
   const bpm = usePlaybackStore(s => s.currentTrack?.bpm ?? null);
   const enabled = useUIStore(s => s.tempoBreathingEnabled);
   const motionOk = useDecorativeMotion();
-  const periods = enabled && motionOk ? breathingPeriods(bpm) : null;
+  const speed = useSettledSpeed();
+  const periods = enabled && motionOk ? breathingPeriods(bpm, speed) : null;
   return { active: periods !== null, periods };
 }
 

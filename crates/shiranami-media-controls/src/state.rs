@@ -42,8 +42,19 @@ pub struct NowPlaying {
     /// Playhead position in seconds.
     #[specta(type = Number)]
     pub current_time: f64,
+    /// Song seconds played per real second. Absent means normal speed.
+    ///
+    /// Nothing on the OS surfaces reads it (see [`crate::os`]); Discord's
+    /// countdown does.
+    #[serde(default = "normal_rate")]
+    #[specta(type = Number)]
+    pub playback_rate: f64,
     /// Cover URL, or `None` when the track carries no art.
     pub album_art: Option<String>,
+}
+
+fn normal_rate() -> f64 {
+    1.0
 }
 
 impl NowPlaying {
@@ -138,9 +149,10 @@ mod tests {
                 "currentTime",
                 "duration",
                 "isPlaying",
+                "playbackRate",
                 "title"
             ],
-            "v1's MediaPlaybackState had exactly these seven camelCase keys"
+            "v1's seven camelCase MediaPlaybackState keys, plus the playback rate"
         );
     }
 

@@ -48,6 +48,8 @@ export interface ICompactPlayerView {
   readonly compactShowFavorite: boolean;
   /** Whether the lyrics toggle is shown. */
   readonly compactShowLyrics: boolean;
+  /** Whether the speed and reverb control is shown. */
+  readonly showSpeed: boolean;
   /** Whether the seek row renders (seek enabled, a track, and not radio). */
   readonly showSeekBar: boolean;
 

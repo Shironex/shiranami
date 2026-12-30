@@ -1,9 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@/stores/types';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { useInterfaceStore } from '@/stores/useInterfaceStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -61,6 +62,7 @@ function reset(): void {
     playerSleepTimer: true,
     playerEqualizer: true,
     playerAmbience: true,
+    playerSpeed: true,
     playerCompactButton: true,
     playerVisualizerButton: true,
     playerWaveformSeekbar: false,
@@ -85,6 +87,16 @@ describe('PlayerBar', () => {
     expect(screen.getByText('Midnight Tapes')).toBeInTheDocument();
     expect(screen.getByText('Idealism')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Add to favorites' })).toBeInTheDocument();
+  });
+
+  it('shows the speed itself, and only once, while songs are slowed', () => {
+    usePlaybackStore.setState({ currentTrack: makeTrack() });
+    useSpeedStore.getState().applyPreset('slowed');
+    renderBar();
+
+    expect(screen.getAllByRole('button', { name: 'Speed 0.85×' })).toHaveLength(1);
+    act(() => useSpeedStore.getState().applyPreset('normal'));
+    expect(screen.getByRole('button', { name: 'Speed and reverb' })).toBeInTheDocument();
   });
 
   it('toggles the favorite flag when the heart is pressed', async () => {

@@ -149,6 +149,7 @@ mod tests {
             album: "Album".to_owned(),
             duration: 200.0,
             current_time: 12.0,
+            playback_rate: 1.0,
         }
     }
 

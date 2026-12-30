@@ -144,6 +144,10 @@ export function clampStage(stage: number): CompanionStage {
   return rounded as CompanionStage;
 }
 
+/** The calm band a folded tempo sits in. */
+export const COMPANION_BPM_MIN = 60;
+export const COMPANION_BPM_MAX = 179;
+
 /**
  * Fold a BPM into the calm band by octaves, mirroring the analyzer's own
  * 60–180 fold — a defensive re-fold so a foreign row can't strobe the pet.

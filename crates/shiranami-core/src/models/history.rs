@@ -28,6 +28,10 @@ pub struct RecordPlayInput {
     /// How many seconds of it were actually heard.
     #[specta(type = Number)]
     pub played_seconds: f64,
+    /// How long the listener spent hearing them: `played_seconds` at the speed
+    /// it was played at. Only dates the scrobble; absent means normal speed.
+    #[specta(optional, type = Option<Number>)]
+    pub real_seconds: Option<f64>,
     /// Track length in seconds, or `null` when unknown (a radio stream).
     ///
     /// Nullable rather than optional: the renderer always sends the key, and

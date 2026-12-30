@@ -12,6 +12,7 @@ import { useLyricsView } from '@/hooks/useLyricsView';
 import { useCompanionPresence } from '@/hooks/useCompanionPresence';
 import { useDecorativeMotion } from '@/hooks/useDecorativeMotion';
 import { useTrackTitle } from '@/hooks/useRadioNowPlaying';
+import { useShowSpeedControl } from '@/hooks/useShowSpeedControl';
 import { cn } from '@/lib/utils';
 import type { LyricsFontSize } from '@/stores/useLyricsAppearanceStore';
 import type {
@@ -73,6 +74,7 @@ export function useNowPlayingView(): INowPlayingViewView {
   const currentTrack = usePlaybackStore(s => s.currentTrack);
   const duration = usePlaybackStore(s => s.duration);
   const showWaveformSeekbar = useInterfaceStore(s => s.playerWaveformSeekbar);
+  const showSpeed = useShowSpeedControl();
   const exitNowPlaying = useViewStore(s => s.exitNowPlaying);
   const panel = useUIStore(s => s.nowPlayingPanel);
   const togglePanel = useUIStore(s => s.toggleNowPlayingPanel);
@@ -153,6 +155,7 @@ export function useNowPlayingView(): INowPlayingViewView {
     durationLabel,
     tempoKeyLine,
     showWaveformSeekbar,
+    showSpeed,
     panel,
     panelVisible: panel !== null,
     companion,

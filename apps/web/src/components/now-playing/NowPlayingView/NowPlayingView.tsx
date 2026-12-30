@@ -10,6 +10,7 @@ import { PlayerControls } from '@/components/player/PlayerControls';
 import { SeekBar } from '@/components/player/SeekBar';
 import { WaveformSeekbar } from '@/components/player/WaveformSeekbar';
 import { VolumeControl } from '@/components/player/VolumeControl';
+import { SpeedControl } from '@/components/player/SpeedControl';
 import { TimeDisplay } from '@/components/player/TimeDisplay';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { IconButton } from '@/components/ui/icon-button';
@@ -25,6 +26,7 @@ export default function NowPlayingView() {
     durationLabel,
     tempoKeyLine,
     showWaveformSeekbar,
+    showSpeed,
     panel,
     panelVisible,
     companion,
@@ -273,8 +275,18 @@ export default function NowPlayingView() {
           {/* Controls + volume in one row */}
           <div className="flex items-center gap-2 @5xl:gap-3 flex-wrap justify-center">
             <PlayerControls />
-            <div className="w-px h-5 bg-border/30" />
-            <VolumeControl sliderClassName="w-16 @5xl:w-20 @7xl:w-24" />
+            {/* Dropped where a side panel makes the row wrap: it would hang on
+                the end of the first line, dividing nothing. */}
+            <div
+              className={cn(
+                'w-px h-5 bg-border/30',
+                panelVisible && '@3xl:hidden @min-[59rem]:block'
+              )}
+            />
+            <div className="flex items-center gap-2">
+              <VolumeControl sliderClassName="w-16 @5xl:w-20 @7xl:w-24" />
+              {showSpeed && <SpeedControl />}
+            </div>
           </div>
         </div>
 

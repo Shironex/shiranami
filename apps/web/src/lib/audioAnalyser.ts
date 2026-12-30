@@ -40,6 +40,21 @@
  * only (dis)connected while its gain sits at 0, so switching is click-free in
  * both directions.
  *
+ * Reverb is a parallel branch from the music bus back to the same two places
+ * the bus feeds:
+ *
+ *   musicBus -> convolver -> reverbReturn -> limiter, analyser
+ *
+ * Its place decides how it behaves. After the deck gains: volume, loudness
+ * leveling, crossfades and the sleep fade shape what goes into the room, and one
+ * room serves both decks, so a tail carries over a track change. After the EQ:
+ * the room answers the sound the listener dialled in. Before the limiter, so
+ * the sum stays guarded, and into the analyser, so the visualizer draws what is
+ * heard. Ambience joins later and stays dry. The bus's own gain is the headroom
+ * trim (see `reverbLevels`). At amount 0 the branch does not exist: the
+ * convolver is built when reverb starts and dropped once its tail has faded, so
+ * it costs nothing while off and never replays an old tail.
+ *
  * Volume is controlled via the per-deck GainNodes rather than
  * HTMLAudioElement.volume, which gives smooth crossfade ramps and consistent
  * analyser readings.
@@ -47,6 +62,7 @@
 
 import { dbToLinear } from '@/lib/loudness';
 import { logger } from '@/lib/logger';
+import { REVERB_SECONDS, createImpulse, reverbLevels } from '@/lib/reverb';
 
 /** 10 ISO-style bands used by the EQ chain. */
 export const EQ_BANDS = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000] as const;
@@ -70,6 +86,19 @@ const RAMP_SECONDS = 0.03;
  */
 const EQ_UNWIRE_DELAY_MS = RAMP_SECONDS * 1000 + 20;
 
+/**
+ * How long the tail takes to fade when reverb stops (turned off, paused, muted,
+ * or a stream took over): long enough to sound like a room closing, short
+ * enough that pause still means quiet.
+ */
+const REVERB_FADE_SECONDS = 0.4;
+
+/** Same margin as the EQ: the branch is silent before it leaves the graph. */
+const REVERB_UNWIRE_DELAY_MS = REVERB_FADE_SECONDS * 1000 + 20;
+
+/** Noise seeds of the left and right channel. */
+const REVERB_SEEDS = [0x51a7, 0xc3e1] as const;
+
 let audioContext: AudioContext | null = null;
 let analyserNode: AnalyserNode | null = null;
 let sourceA: MediaElementAudioSourceNode | null = null;
@@ -90,6 +119,13 @@ let connected = false;
 /** True while the biquad branch is wired between the preamp and the music bus. */
 let eqWired = false;
 let eqUnwireTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** The room, generated on first use and kept for the life of the context. */
+let reverbImpulse: AudioBuffer | null = null;
+/** Both null while reverb is off. */
+let reverbNode: ConvolverNode | null = null;
+let reverbReturn: GainNode | null = null;
+let reverbUnwireTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Notified when the graph is built or torn down (see `subscribeAudioGraph`). */
 const graphListeners = new Set<() => void>();
@@ -253,12 +289,12 @@ function unwireEq(): void {
 /**
  * Smoothly ramp an AudioParam to a new value to avoid clicks/zipper noise.
  */
-function rampParam(param: AudioParam, nextValue: number): void {
+function rampParam(param: AudioParam, nextValue: number, seconds = RAMP_SECONDS): void {
   if (!audioContext) return;
   const t = audioContext.currentTime;
   param.cancelScheduledValues(t);
   param.setValueAtTime(param.value, t);
-  param.linearRampToValueAtTime(nextValue, t + RAMP_SECONDS);
+  param.linearRampToValueAtTime(nextValue, t + seconds);
 }
 
 /**
@@ -318,6 +354,68 @@ export function setEqEnabled(enabled: boolean): void {
   rampParam(eqGain.gain, 0);
   rampParam(dryGain.gain, 1);
   eqUnwireTimer = setTimeout(unwireEq, EQ_UNWIRE_DELAY_MS);
+}
+
+/** Build the convolver branch with its return at 0 and splice it in. */
+function wireReverb(ctx: AudioContext, bus: GainNode, out: AudioNode, tap: AudioNode): GainNode {
+  if (!reverbImpulse) {
+    const length = Math.round(REVERB_SECONDS * ctx.sampleRate);
+    reverbImpulse = ctx.createBuffer(REVERB_SEEDS.length, length, ctx.sampleRate);
+    for (const [channel, seed] of REVERB_SEEDS.entries()) {
+      reverbImpulse.copyToChannel(createImpulse(ctx.sampleRate, seed), channel);
+    }
+  }
+  const node = ctx.createConvolver();
+  // Read when the buffer is assigned, so it has to come first.
+  node.normalize = false;
+  node.buffer = reverbImpulse;
+  const ret = ctx.createGain();
+  ret.gain.value = 0;
+  bus.connect(node);
+  node.connect(ret);
+  ret.connect(out);
+  ret.connect(tap);
+  reverbNode = node;
+  reverbReturn = ret;
+  return ret;
+}
+
+/** Drop the (already silent) reverb branch, tail and all. */
+function unwireReverb(): void {
+  reverbUnwireTimer = null;
+  if (reverbNode) {
+    try {
+      musicBus?.disconnect(reverbNode);
+    } catch {
+      /* ok */
+    }
+    reverbNode.disconnect();
+  }
+  reverbReturn?.disconnect();
+  reverbNode = null;
+  reverbReturn = null;
+}
+
+/**
+ * Set the reverb amount, 0 to 1. Safe to call on every slider step: changes are
+ * ramped. 0 fades the tail out and then removes the branch. No-op until the
+ * graph exists; the engine replays the amount once it does.
+ */
+export function setReverbAmount(amount: number): void {
+  if (!audioContext || !musicBus || !limiter || !analyserNode) return;
+  if (amount <= 0 && !reverbReturn) return;
+
+  if (reverbUnwireTimer !== null) {
+    clearTimeout(reverbUnwireTimer);
+    reverbUnwireTimer = null;
+  }
+
+  const { wet, trim } = reverbLevels(Math.max(0, amount));
+  const seconds = wet > 0 ? RAMP_SECONDS : REVERB_FADE_SECONDS;
+  const ret = reverbReturn ?? wireReverb(audioContext, musicBus, limiter, analyserNode);
+  rampParam(ret.gain, wet, seconds);
+  rampParam(musicBus.gain, trim, seconds);
+  if (wet === 0) reverbUnwireTimer = setTimeout(unwireReverb, REVERB_UNWIRE_DELAY_MS);
 }
 
 /**
@@ -460,6 +558,9 @@ export function destroyAnalyser() {
     clearTimeout(eqUnwireTimer);
     eqUnwireTimer = null;
   }
+  if (reverbUnwireTimer !== null) clearTimeout(reverbUnwireTimer);
+  unwireReverb();
+  reverbImpulse = null;
   try {
     sourceA?.disconnect();
   } catch {

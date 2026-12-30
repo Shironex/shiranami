@@ -39,6 +39,11 @@ describe('breathingPeriods', () => {
     expect(periods).toEqual({ beat: 0.75, bloom: 3, float: 6, pulse: 3 });
   });
 
+  it('follows the speed the song is heard at', () => {
+    expect(breathingPeriods(100, 0.8)).toEqual(breathingPeriods(80));
+    expect(breathingPeriods(80, 1)).toEqual(breathingPeriods(80));
+  });
+
   it('folds a fast track to half or quarter time instead of strobing', () => {
     // 178 BPM: the bar is 1.35s — every surface folds it into its calm band.
     const periods = breathingPeriods(178);

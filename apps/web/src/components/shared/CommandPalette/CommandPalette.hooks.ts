@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useLibraryStore } from '@/stores/useLibraryStore';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore, type SpeedPresetId } from '@/stores/useSpeedStore';
 import { useViewStore, type AppView } from '@/stores/useViewStore';
 import { IS_ELECTRON } from '@/lib/platform';
 import type { Track } from '@/stores/types';
@@ -68,6 +69,11 @@ export function useCommandPalette(): ICommandPaletteView {
     [navigateTo]
   );
 
+  const onSelectSpeed = useCallback((id: SpeedPresetId) => {
+    useSpeedStore.getState().applyPreset(id);
+    setOpen(false);
+  }, []);
+
   // Resolve recent history entries back to the live library tracks they point
   // at — de-duped and capped. Only tracks still in the library are surfaced, so
   // selecting one always has something to queue.
@@ -102,5 +108,6 @@ export function useCommandPalette(): ICommandPaletteView {
     hasTracks: library.length > 0,
     onPlayTrack,
     onNavigate,
+    onSelectSpeed,
   };
 }

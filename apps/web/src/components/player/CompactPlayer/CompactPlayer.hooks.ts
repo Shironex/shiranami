@@ -12,6 +12,7 @@ import {
 import { useViewStore } from '@/stores/useViewStore';
 import { isRadioTrack } from '@/lib/utils';
 import { useAmbientColor } from '@/hooks/useAmbientColor';
+import { useShowSpeedControl } from '@/hooks/useShowSpeedControl';
 import { useTempoBreathing } from '@/hooks/useTempoBreathing';
 import { useWindowControls } from '@/hooks/useWindowControls';
 import { useTrackTitle } from '@/hooks/useRadioNowPlaying';
@@ -34,6 +35,7 @@ export function useCompactPlayer(): ICompactPlayerView {
   const compactShowVolume = useCompactStore(s => s.compactShowVolume);
   const compactShowFavorite = useCompactStore(s => s.compactShowFavorite);
   const compactShowLyrics = useCompactStore(s => s.compactShowLyrics);
+  const showSpeed = useShowSpeedControl();
 
   // Lyrics open-state lives in the store because opening it resizes the OS
   // window (the store owns compact window dimensions). Toggling it grows the
@@ -129,6 +131,7 @@ export function useCompactPlayer(): ICompactPlayerView {
     compactShowVolume,
     compactShowFavorite,
     compactShowLyrics,
+    showSpeed,
     showSeekBar,
     lyricsOpen,
     showLyricsPanel: lyricsOpen && !!currentTrack,

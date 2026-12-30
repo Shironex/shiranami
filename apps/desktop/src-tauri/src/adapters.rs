@@ -352,6 +352,7 @@ mod tests {
             album: "Lofi".to_owned(),
             duration: 200.0,
             current_time,
+            playback_rate: 1.0,
             album_art: None,
         })
     }

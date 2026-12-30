@@ -11,9 +11,11 @@ import {
   setEqBand,
   setEqEnabled,
   setPreampDb,
+  setReverbAmount,
   subscribeAudioGraph,
 } from './audioAnalyser';
 import { dbToLinear } from '@/lib/loudness';
+import { REVERB_SECONDS, reverbLevels } from '@/lib/reverb';
 
 /**
  * Minimal Web Audio fake. jsdom has no AudioContext, so the graph is modelled
@@ -94,18 +96,45 @@ class FakeAnalyser extends FakeNode {
   }
 }
 
+interface FakeBuffer {
+  readonly length: number;
+  readonly channels: Float32Array[];
+  copyToChannel(data: Float32Array, channel: number): void;
+}
+
+class FakeConvolver extends FakeNode {
+  normalize = true;
+  /** What `normalize` was when the buffer arrived, the moment it is read. */
+  normalizedOnAssign: boolean | null = null;
+  private assigned: FakeBuffer | null = null;
+  constructor() {
+    super('convolver');
+  }
+  get buffer(): FakeBuffer | null {
+    return this.assigned;
+  }
+  set buffer(value: FakeBuffer | null) {
+    this.assigned = value;
+    this.normalizedOnAssign = this.normalize;
+  }
+}
+
 interface CreatedNodes {
   gains: FakeGain[];
   biquads: FakeBiquad[];
   compressors: FakeCompressor[];
   analysers: FakeAnalyser[];
   sources: FakeNode[];
+  convolvers: FakeConvolver[];
+  buffers: FakeBuffer[];
 }
 
 let created: CreatedNodes;
 let contexts: FakeAudioContext[];
 
 class FakeAudioContext {
+  // Low, so building an impulse response stays quick.
+  readonly sampleRate = 8000;
   state: AudioContextState = 'running';
   currentTime = 0;
   readonly destination = new FakeNode('destination');
@@ -134,6 +163,21 @@ class FakeAudioContext {
     const node = new FakeAnalyser();
     created.analysers.push(node);
     return node;
+  }
+  createConvolver(): FakeConvolver {
+    const node = new FakeConvolver();
+    created.convolvers.push(node);
+    return node;
+  }
+  createBuffer(channelCount: number, length: number): FakeBuffer {
+    const channels = Array.from({ length: channelCount }, () => new Float32Array(length));
+    const buffer: FakeBuffer = {
+      length,
+      channels,
+      copyToChannel: (data, channel) => channels[channel].set(data),
+    };
+    created.buffers.push(buffer);
+    return buffer;
   }
   createMediaElementSource(): FakeNode {
     const node = new FakeNode('source');
@@ -184,6 +228,7 @@ function allNodes(): Set<FakeNode> {
     ...created.compressors,
     ...created.analysers,
     ...created.sources,
+    ...created.convolvers,
   ]);
 }
 
@@ -211,7 +256,15 @@ function initGraph() {
 describe('audioAnalyser EQ bypass', () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    created = { gains: [], biquads: [], compressors: [], analysers: [], sources: [] };
+    created = {
+      gains: [],
+      biquads: [],
+      compressors: [],
+      analysers: [],
+      sources: [],
+      convolvers: [],
+      buffers: [],
+    };
     contexts = [];
     vi.stubGlobal('AudioContext', FakeAudioContext);
   });
@@ -521,6 +574,138 @@ describe('audioAnalyser EQ bypass', () => {
       unsubscribe();
       initGraph();
       expect(listener).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('reverb', () => {
+    /** The branch's return gain: the only gain the convolver feeds. */
+    function reverbReturn(index = 0): FakeGain {
+      return [...created.convolvers[index].outputs][0] as FakeGain;
+    }
+
+    it('costs nothing while the amount is 0', () => {
+      initGraph();
+      setReverbAmount(0);
+
+      expect(created.convolvers).toHaveLength(0);
+      expect(created.buffers).toHaveLength(0);
+      expect(created.gains).toHaveLength(6);
+      expect(graph().musicBus.gain.value).toBe(1);
+    });
+
+    it('is a no-op before the graph exists', () => {
+      expect(() => setReverbAmount(0.5)).not.toThrow();
+      expect(created.convolvers).toHaveLength(0);
+    });
+
+    it('runs from the music bus into the limiter and the analyser, never around them', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      const { gainA, gainB, musicBus, limiter, analyser } = graph();
+      const [room] = created.convolvers;
+      const ret = reverbReturn();
+
+      expect(musicBus.outputs.has(room)).toBe(true);
+      expect([...ret.outputs]).toEqual([limiter, analyser]);
+      expect(reachesAvoiding(room, contexts[0].destination, limiter)).toBe(false);
+      // One room behind both decks, after their gains: a tail carries over a
+      // track change, and the volume shapes what goes in.
+      expect(reaches(gainA, room)).toBe(true);
+      expect(reaches(gainB, room)).toBe(true);
+      // The dry signal stays where it was.
+      expect(musicBus.outputs.has(limiter)).toBe(true);
+    });
+
+    it('leaves ambience dry', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      const bus = acquireAmbientBus()!.input as unknown as FakeNode;
+
+      expect(reaches(bus, created.convolvers[0])).toBe(false);
+    });
+
+    it('loads a stereo room at its own level', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      const [room] = created.convolvers;
+
+      expect(room.normalizedOnAssign).toBe(false);
+      expect(room.buffer?.length).toBe(REVERB_SECONDS * 8000);
+      const [left, right] = room.buffer!.channels;
+      expect(left).not.toEqual(right);
+    });
+
+    it('trims the bus as the return comes up', () => {
+      initGraph();
+      setReverbAmount(1);
+      const { wet, trim } = reverbLevels(1);
+
+      expect(reverbReturn().gain.value).toBeCloseTo(wet, 6);
+      expect(graph().musicBus.gain.value).toBeCloseTo(trim, 6);
+    });
+
+    it('keeps one room while the amount moves', () => {
+      initGraph();
+      for (const amount of [0.1, 0.4, 0.9]) setReverbAmount(amount);
+
+      expect(created.convolvers).toHaveLength(1);
+      expect(reverbReturn().gain.value).toBeCloseTo(reverbLevels(0.9).wet, 6);
+    });
+
+    it('fades the tail out before it leaves the graph', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      const { musicBus, limiter } = graph();
+      const [room] = created.convolvers;
+      const ret = reverbReturn();
+
+      setReverbAmount(0);
+      expect(ret.gain.value).toBe(0);
+      expect(musicBus.gain.value).toBe(1);
+      expect(reaches(room, limiter), 'still wired while it fades').toBe(true);
+
+      vi.runAllTimers();
+      expect(musicBus.outputs.has(room)).toBe(false);
+      expect(room.outputs.size).toBe(0);
+      expect(ret.outputs.size).toBe(0);
+      expect(musicBus.outputs.has(limiter)).toBe(true);
+    });
+
+    it('starts from an empty room after it was off, without generating it again', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      setReverbAmount(0);
+      vi.runAllTimers();
+      setReverbAmount(0.5);
+
+      // A fresh node holds no old tail; the impulse response is kept.
+      expect(created.convolvers).toHaveLength(2);
+      expect(created.buffers).toHaveLength(1);
+    });
+
+    it('keeps the room when switched back on mid-fade', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      setReverbAmount(0);
+      setReverbAmount(0.5);
+      vi.runAllTimers();
+
+      expect(created.convolvers).toHaveLength(1);
+      expect(graph().musicBus.outputs.has(created.convolvers[0])).toBe(true);
+    });
+
+    it('goes away with the graph', () => {
+      initGraph();
+      setReverbAmount(0.5);
+      setReverbAmount(0);
+      destroyAnalyser();
+      vi.runAllTimers();
+      expect(created.convolvers[0].outputs.size).toBe(0);
+
+      initGraph();
+      setReverbAmount(0.5);
+      expect(created.convolvers).toHaveLength(2);
+      expect(created.buffers, 'a new context gets its own buffer').toHaveLength(2);
     });
   });
 

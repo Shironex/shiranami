@@ -1,5 +1,6 @@
 import type { useTranslation } from 'react-i18next';
 import type { Track } from '@/stores/types';
+import type { SpeedPresetId } from '@/stores/useSpeedStore';
 import type { AppView } from '@/stores/useViewStore';
 
 type TranslateFn = ReturnType<typeof useTranslation>['t'];
@@ -23,4 +24,6 @@ export interface ICommandPaletteView {
   readonly onPlayTrack: (track: Track) => void;
   /** Navigate to a view, then close the palette. */
   readonly onNavigate: (view: AppView) => void;
+  /** Apply a speed preset, then close the palette. */
+  readonly onSelectSpeed: (id: SpeedPresetId) => void;
 }
