@@ -34,6 +34,8 @@ export interface ISearchViewView {
   readonly getDownloadState: (result: SearchResult) => DownloadState;
   /** Trigger (or retry) a result's download. */
   readonly onDownload: (result: SearchResult) => void;
+  /** Stop looking for a result's chapters, and with it its download. */
+  readonly onCancelCheck: (result: SearchResult) => void;
   /** Toggle a result's audio preview. */
   readonly onPreview: (result: SearchResult) => void;
   /** Id of the result whose preview is loading, or null. */

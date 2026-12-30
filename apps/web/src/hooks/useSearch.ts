@@ -1,17 +1,16 @@
 import { useState, useCallback, useRef } from 'react';
-import { toast } from 'sonner';
 import { IS_ELECTRON } from '@/lib/platform';
 import { useAudioPreview } from '@/hooks/useAudioPreview';
+import { useChapterSplitStore } from '@/stores/useChapterSplitStore';
 import { useDownloadQueueStore } from '@/stores/useDownloadQueueStore';
 import i18n from '@/lib/i18n';
-import { logger } from '@/lib/logger';
 import { translateYtDlpError } from '@/lib/ytdlpErrors';
 import type { SearchResult } from '@/types/electron';
 import type { DownloadQueueStatus } from '@shiranami/contracts';
 
 interface DownloadState {
   progress: number;
-  status: 'idle' | 'downloading' | 'converting' | 'done' | 'error';
+  status: 'idle' | 'checking' | 'downloading' | 'converting' | 'done' | 'error';
   error?: string;
   filePath?: string;
 }
@@ -50,6 +49,8 @@ export function useSearch() {
   // Subscribe to the queue store so rows re-render as their items advance.
   const byUrl = useDownloadQueueStore(s => s.byUrl);
 
+  const { checking, startDownload, cancelCheck } = useChapterSplitStore();
+
   const { previewLoadingId, isPreviewPlaying, handlePreview } = useAudioPreview(
     i18n.t('previewAlbum', { ns: 'search' })
   );
@@ -84,33 +85,34 @@ export function useSearch() {
     [handleSearch]
   );
 
-  const handleDownload = useCallback((result: SearchResult) => {
-    if (!IS_ELECTRON) return;
-    const url = result.webpage_url || result.url;
-    // Guard against a duplicate enqueue from a rapid double-trigger.
-    if (downloadInFlightRef.current.has(url)) return;
-    downloadInFlightRef.current.add(url);
+  const handleDownload = useCallback(
+    (result: SearchResult) => {
+      if (!IS_ELECTRON) return;
+      const url = result.webpage_url || result.url;
+      // Guard against a duplicate enqueue from a rapid double-trigger.
+      if (downloadInFlightRef.current.has(url)) return;
+      downloadInFlightRef.current.add(url);
 
-    window.electronAPI.downloader
-      .enqueueDownload({
-        url,
-        youtubeId: result.id,
-        title: result.title,
-        thumbnail: result.thumbnail,
-      })
-      .catch((err: unknown) => {
-        logger.error('[search] failed to enqueue download', err);
-        toast.error(i18n.t('failedQueueDownload', { ns: 'toast' }));
-      })
-      .finally(() => {
+      void startDownload(
+        {
+          url,
+          youtubeId: result.id,
+          title: result.title,
+          thumbnail: result.thumbnail,
+        },
+        result.duration
+      ).finally(() => {
         downloadInFlightRef.current.delete(url);
       });
-    // Import + success/dup toast happen in the central queue importer.
-  }, []);
+      // Import + success/dup toast happen in the central queue importer.
+    },
+    [startDownload]
+  );
 
   const getDownloadState = useCallback(
     (result: SearchResult): DownloadState => {
       const url = result.webpage_url || result.url;
+      if (checking.has(url)) return { progress: 0, status: 'checking' };
       const item = byUrl.get(url);
       if (!item) return { progress: 0, status: 'idle' };
       return {
@@ -120,7 +122,12 @@ export function useSearch() {
         filePath: item.filePath,
       };
     },
-    [byUrl]
+    [byUrl, checking]
+  );
+
+  const handleCancelCheck = useCallback(
+    (result: SearchResult) => cancelCheck(result.webpage_url || result.url),
+    [cancelCheck]
   );
 
   return {
@@ -133,6 +140,7 @@ export function useSearch() {
     handleSearch,
     handleKeyDown,
     handleDownload,
+    handleCancelCheck,
     getDownloadState,
     previewLoadingId,
     isPreviewPlaying,

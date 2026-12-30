@@ -22,6 +22,7 @@
   "retryDownload": "Retry download",
   "download": "Download",
   "downloading": "Adding…",
+  "checking": "Looking for chapters…",
   "addedToLibrary": "In your library",
   "downloadError": "Couldn't add · retry",
   "downloadAria": "Download {{title}}",
@@ -35,5 +36,16 @@
   "viewsThousand": "{{count}}K views",
   "views": "{{count}} views",
   "emptyHintEnter": "Press Enter to search",
-  "suggestion": "Suggestion"
+  "suggestion": "Suggestion",
+  "songs_one": "{{count}} song",
+  "songs_other": "{{count}} songs",
+  "chapters": {
+    "title": "One file or separate songs?",
+    "description": "This video has {{count}} chapters. As separate songs, only the ticked ones are saved.",
+    "needsFfmpeg": "This video has {{count}} chapters, but saving them as separate songs needs ffmpeg. You can install it in Settings, under Downloads.",
+    "untitled": "Chapter {{index}}",
+    "oneFile": "Save as one file",
+    "save_one": "Save {{count}} song",
+    "save_other": "Save {{count}} songs"
+  }
 }

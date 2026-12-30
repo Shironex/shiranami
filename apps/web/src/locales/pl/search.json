@@ -22,6 +22,7 @@
   "retryDownload": "Ponów pobieranie",
   "download": "Pobierz",
   "downloading": "Dodawanie…",
+  "checking": "Szukam rozdziałów…",
   "addedToLibrary": "W Twojej bibliotece",
   "downloadError": "Nie udało się dodać · spróbuj ponownie",
   "downloadAria": "Pobierz {{title}}",
@@ -35,5 +36,20 @@
   "viewsThousand": "{{count}} tys. wyświetleń",
   "views": "{{count}} wyświetleń",
   "emptyHintEnter": "Naciśnij Enter, aby wyszukać",
-  "suggestion": "Sugestia"
+  "suggestion": "Sugestia",
+  "songs_one": "{{count}} utwór",
+  "songs_few": "{{count}} utwory",
+  "songs_many": "{{count}} utworów",
+  "songs_other": "{{count}} utworu",
+  "chapters": {
+    "title": "Jeden plik czy osobne utwory?",
+    "description": "Liczba rozdziałów w tym filmie: {{count}}. Jako osobne utwory zapiszą się tylko zaznaczone.",
+    "needsFfmpeg": "Liczba rozdziałów w tym filmie: {{count}}. Zapisanie ich jako osobnych utworów wymaga ffmpeg, który zainstalujesz w Ustawieniach, w sekcji Pobieranie.",
+    "untitled": "Rozdział {{index}}",
+    "oneFile": "Zapisz jako jeden plik",
+    "save_one": "Zapisz {{count}} utwór",
+    "save_few": "Zapisz {{count}} utwory",
+    "save_many": "Zapisz {{count}} utworów",
+    "save_other": "Zapisz {{count}} utworu"
+  }
 }
