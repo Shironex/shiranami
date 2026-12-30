@@ -1,5 +1,5 @@
 import { ArrowDownToLine, Download, RefreshCw } from 'lucide-react';
-import { SettingsCard } from '@/components/settings/SettingsCard';
+import { SettingsCard, SettingsToggleRow } from '@/components/settings/SettingsCard';
 import { DownloadLocationPanel } from '@/components/settings/downloads/DownloadLocationPanel';
 import { DownloadsSectionSkeleton } from '@/components/settings/downloads/DownloadsSectionSkeleton';
 import { InstallProgressBar } from '@/components/settings/downloads/InstallProgressBar';
@@ -149,6 +149,8 @@ export default function DownloadsSection() {
               )}
 
               <div className="border-t border-border/20 pt-3 mt-3" />
+
+              <SettingsToggleRow {...s.cutTalk} />
 
               <ToolAutoUpdatePanel {...s.autoUpdate} />
             </>

@@ -28,6 +28,16 @@ vi.mock('@/components/settings/downloads/useToolAutoUpdate', () => ({
   }),
 }));
 
+const saved = vi.hoisted(() => ({
+  data: null as Record<string, unknown> | null | undefined,
+  mutate: vi.fn(),
+}));
+
+vi.mock('@/hooks/queries/useSettings', () => ({
+  useSettingsQuery: () => ({ data: saved.data }),
+  useUpdateSettingsMutation: () => ({ mutate: saved.mutate }),
+}));
+
 function makeSettings(overrides: Partial<DownloadsSettings> = {}): DownloadsSettings {
   return {
     isCheckingDownloadTools: false,
@@ -107,5 +117,23 @@ describe('DownloadsSection', () => {
     expect(screen.queryByRole('button', { name: /Update yt-dlp/ })).not.toBeInTheDocument();
     expect(screen.getByText(/An update is in progress/)).toBeInTheDocument();
     autoUpdate.ytdlpInstalling = false;
+  });
+
+  it('asks SponsorBlock about downloads only once that is turned on', async () => {
+    settings.value = makeSettings();
+    saved.data = undefined;
+    const { rerender } = render(<DownloadsSection />);
+    const cut = () => screen.getByRole('switch', { name: 'Cut talk, ads and outros' });
+    expect(cut()).toBeDisabled();
+
+    saved.data = null;
+    rerender(<DownloadsSection />);
+    expect(cut()).not.toBeChecked();
+    await userEvent.click(cut());
+    expect(saved.mutate).toHaveBeenCalledWith({ cutNonMusic: true });
+
+    saved.data = { cutNonMusic: true };
+    rerender(<DownloadsSection />);
+    expect(cut()).toBeChecked();
   });
 });
