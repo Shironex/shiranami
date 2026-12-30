@@ -12,7 +12,8 @@
     "splitting": "Splitting",
     "done": "Downloaded",
     "error": "Failed",
-    "canceled": "Canceled"
+    "canceled": "Canceled",
+    "unimported": "Songs not in your library yet: {{count}}. The next start tries again."
   },
   "action": {
     "cancel": "Cancel",
@@ -24,7 +25,8 @@
     "cancelAll": "Cancel all",
     "cancelAllConfirm": "Cancel all downloads? In-progress downloads will be stopped and the queue cleared.",
     "cancelAllConfirmAction": "Cancel all",
-    "keep": "Keep"
+    "keep": "Keep",
+    "remove": "Remove from the list"
   },
   "paused": {
     "banner": "Queue paused — downloads won't start until you resume."
@@ -54,6 +56,7 @@
     "progress": "Download progress for {{title}}",
     "pauseQueue": "Pause the download queue",
     "resumeQueue": "Resume the download queue",
-    "cancelAll": "Cancel all downloads"
+    "cancelAll": "Cancel all downloads",
+    "remove": "Remove {{title}} from the list"
   }
 }

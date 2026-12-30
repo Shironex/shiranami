@@ -35,12 +35,13 @@ export function useDownloadQueueRow({
   const isCancellable = isActive || item.status === 'queued';
   const isRetryable = item.status === 'error' && onRetry !== undefined;
   const songs = item.chapters?.length;
-  const statusLabel = t(
-    songs && item.status === 'converting' ? 'status.splitting' : `status.${item.status}`
-  );
+  const { unimported } = item;
+  const statusLabel = unimported
+    ? t('status.unimported', { count: unimported })
+    : t(songs && item.status === 'converting' ? 'status.splitting' : `status.${item.status}`);
 
   const statusClass = cn(
-    item.status === 'done' && 'text-success/80',
+    item.status === 'done' && (unimported ? 'text-warning' : 'text-success/80'),
     item.status === 'error' && 'text-destructive/80',
     item.status === 'canceled' && 'text-muted-foreground/60',
     isActive && 'text-primary/70',
@@ -56,14 +57,17 @@ export function useDownloadQueueRow({
     downloadStatus: toDownloadStatus(item.status),
     statusLabel,
     statusClass,
-    songsSuffix: songs && !errorSuffix ? ` · ${t('songs', { ns: 'search', count: songs })}` : '',
+    songsSuffix:
+      songs && !errorSuffix && !unimported
+        ? ` · ${t('songs', { ns: 'search', count: songs })}`
+        : '',
     errorSuffix,
     buttonTitle: item.status === 'error' ? item.error : undefined,
     isActive,
-    isCancellable,
+    isCancellable: isCancellable || Boolean(unimported),
     isRetryable,
-    cancelTitle: t('action.cancel'),
-    cancelAriaLabel: t('a11y.cancelDownload', { title: item.title }),
+    cancelTitle: t(unimported ? 'action.remove' : 'action.cancel'),
+    cancelAriaLabel: t(unimported ? 'a11y.remove' : 'a11y.cancelDownload', { title: item.title }),
     retryTitle: t('action.retry'),
     retryAriaLabel: t('a11y.retryDownload', { title: item.title }),
     progressAriaLabel: t('a11y.progress', { title: item.title }),

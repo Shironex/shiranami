@@ -205,17 +205,14 @@ export function useDownloadQueueImporter(): void {
 
     // The songs of one split video: one toast, whatever their number. None of
     // them gets the video's id cached, because sharing a song would then share
-    // the whole mix. False when some are missing: their queue row stays, so they
-    // are tried again on the next start.
-    const importSongs = async (filePaths: string[]) => {
+    // the whole mix. The queue keeps the row while songs are missing and shows
+    // how many, so a retry at a later start says nothing about failing again.
+    const importSongs = async (filePaths: string[], isRetry: boolean) => {
       const { added, failed } = await importTracks(filePaths);
       if (added > 0) toast.success(i18n.t('addedTracks', { ns: 'toast', count: added }));
-      if (failed > 0) {
-        toast.error(i18n.t('songsNotImported', { ns: 'toast', count: failed }));
-        return false;
-      }
-      if (added === 0) toast.info(i18n.t('trackAlreadyInLibrary', { ns: 'toast' }));
-      return true;
+      if (isRetry) return;
+      if (failed > 0) toast.error(i18n.t('songsNotImported', { ns: 'toast', count: failed }));
+      else if (added === 0) toast.info(i18n.t('trackAlreadyInLibrary', { ns: 'toast' }));
     };
 
     const runSingleImports = async (items: DownloadQueueItem[]) => {
@@ -230,7 +227,7 @@ export function useDownloadQueueImporter(): void {
 
         try {
           if (songs) {
-            if (!(await importSongs(songs))) continue;
+            await importSongs(songs, (item.finishedAt ?? 0) < performance.timeOrigin);
           } else if (item.filePath) {
             await importFile(item.filePath, item.youtubeId);
           }

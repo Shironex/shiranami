@@ -27,7 +27,7 @@ export interface IDownloadQueueRowView {
   readonly buttonTitle: string | undefined;
   /** Active or converting — drives the highlighted row background + progress bar. */
   readonly isActive: boolean;
-  /** Active, converting, or queued — the row can be cancelled. */
+  /** Active, converting, or queued, or finished with songs the library lacks. */
   readonly isCancellable: boolean;
   /** Failed, and the runtime supports retrying — the row shows a retry button. */
   readonly isRetryable: boolean;

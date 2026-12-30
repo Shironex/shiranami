@@ -26,6 +26,7 @@ function splitMix(overrides: Partial<DownloadQueueItem> = {}): DownloadQueueItem
     status: 'done',
     progress: 100,
     enqueuedAt: 0,
+    finishedAt: Date.now(),
     chapters: [1, 2].map(index => ({
       index,
       title: '',
@@ -68,11 +69,20 @@ describe('importing a video that was split into songs', () => {
     expect(cacheYoutubeId).not.toHaveBeenCalled();
   });
 
-  it('keeps the row for the next start when a song could not be imported', async () => {
+  it('has the imported songs recorded even when one could not be imported', async () => {
     imports.importTracks.mockResolvedValue({ added: 1, failed: 1 });
     show(splitMix());
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('songsNotImported'));
-    expect(markDownloadsImported).not.toHaveBeenCalled();
+    await waitFor(() => expect(markDownloadsImported).toHaveBeenCalledWith(['mix']));
+    expect(toast.success).toHaveBeenCalledWith('addedTracks');
+    expect(toast.error).toHaveBeenCalledWith('songsNotImported');
+  });
+
+  it('does not complain again when a retry at a later start fails too', async () => {
+    imports.importTracks.mockResolvedValue({ added: 0, failed: 1 });
+    show(splitMix({ finishedAt: 1 }));
+    await waitFor(() => expect(markDownloadsImported).toHaveBeenCalledWith(['mix']));
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
   });
 
   it('says so when the library had every song already', async () => {
