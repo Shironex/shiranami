@@ -28,12 +28,20 @@ const graph = vi.hoisted(() => ({
   last: { A: null, B: null } as Record<'A' | 'B', number | null>,
   /** Every reverb amount handed to the graph, in order. */
   reverb: [] as number[],
+  /** Whether the graph exists, and whether the reverb branch hangs off it. */
+  built: false,
+  reverbWired: false,
 }));
 
 vi.mock('@/lib/audioAnalyser', async importOriginal => ({
   ...(await importOriginal<typeof import('@/lib/audioAnalyser')>()),
-  initAnalyser: vi.fn(),
-  destroyAnalyser: vi.fn(),
+  initAnalyser: vi.fn(() => {
+    graph.built = true;
+  }),
+  destroyAnalyser: vi.fn(() => {
+    graph.built = false;
+    graph.reverbWired = false;
+  }),
   setDeckGain: vi.fn((deck: 'A' | 'B', value: number) => {
     graph.gains.push({ deck, value });
     graph.last[deck] = value;
@@ -48,7 +56,11 @@ vi.mock('@/lib/audioAnalyser', async importOriginal => ({
   applyEqPreset: vi.fn(),
   setEqEnabled: vi.fn(),
   setPreampDb: vi.fn(),
+  // Drops what the real one drops: anything before the graph, and a 0 with no
+  // branch to silence.
   setReverbAmount: vi.fn((amount: number) => {
+    if (!graph.built || (amount <= 0 && !graph.reverbWired)) return;
+    graph.reverbWired = amount > 0;
     graph.reverb.push(amount);
   }),
 }));
@@ -180,6 +192,8 @@ beforeEach(() => {
   graph.gains = [];
   graph.last = { A: null, B: null };
   graph.reverb = [];
+  graph.built = false;
+  graph.reverbWired = false;
   vi.stubGlobal('Audio', FakeAudio);
   // A hidden window: frames are requested and never delivered.
   vi.stubGlobal(
@@ -657,6 +671,56 @@ describe('playback speed', () => {
     expect(usePlaybackStore.getState().currentTime).toBeCloseTo(1 + 10.1 * 1.3, 5);
   });
 
+  it('hands over a fresh position when the change comes while paused', () => {
+    play([track('a')]);
+    renderHook(() => useAudioEngine());
+    elapse(1100);
+    act(() => {
+      usePlaybackStore.setState({ isPlaying: false, currentTime: 0 });
+    });
+    setSpeed(0.7);
+
+    expect(usePlaybackStore.getState().currentTime).toBeCloseTo(1.1, 5);
+  });
+
+  it('hands over a fresh position right after a seek, but not during one', () => {
+    play([track('a')]);
+    renderHook(() => useAudioEngine());
+    const [deckA] = FakeAudio.decks;
+    elapse(1000);
+    act(() => {
+      usePlaybackStore.getState().seek(50);
+    });
+    act(() => {
+      usePlaybackStore.setState({ currentTime: 1 });
+    });
+    deckA.seeking = true;
+    setSpeed(0.7);
+    expect(usePlaybackStore.getState().currentTime).toBe(1);
+
+    deckA.seeking = false;
+    setSpeed(1.3);
+    expect(usePlaybackStore.getState().currentTime).toBeCloseTo(50, 5);
+  });
+
+  it.each([0.7, 1.3])('reports the real time a play took at %s', async speed => {
+    useSpeedStore.setState({ speed });
+    play(TRACKS);
+    renderHook(() => useAudioEngine());
+    elapse(60_000);
+    // Half a minute away from the player is not listening.
+    act(() => {
+      usePlaybackStore.setState({ isPlaying: false });
+    });
+    elapse(30_000);
+    await playedSeconds();
+
+    const recordPlay = vi.mocked(window.electronAPI.db.history.recordPlay);
+    const { realSeconds } = recordPlay.mock.calls.at(-1)![0];
+    expect(realSeconds).toBeGreaterThan(59);
+    expect(realSeconds).toBeLessThanOrEqual(60.5);
+  });
+
   async function playedSeconds(): Promise<number> {
     await act(async () => {
       usePlaybackStore.getState().next();
@@ -733,6 +797,18 @@ describe('playback speed', () => {
       expectDeckSpeed(deckA, 1.2);
       expect(graph.reverb.at(-1)).toBe(0.7);
     });
+  });
+
+  it('brings a remembered reverb in on the first play after a restart', () => {
+    useSpeedStore.setState({ reverb: 0.5 });
+    play(TRACKS, { isPlaying: false });
+    renderHook(() => useAudioEngine());
+    expect(graph.reverb, 'no graph yet, so nothing can have taken it').toEqual([]);
+
+    act(() => {
+      usePlaybackStore.setState({ isPlaying: true });
+    });
+    expect(graph.reverb).toEqual([0.5]);
   });
 
   describe('the reverb tail', () => {

@@ -285,13 +285,17 @@ export function useAudioEngine() {
   // "not counting" (paused, buffering, between tracks).
   const playbackSessionRef = useRef<{
     track: Track | null;
+    /** Seconds of the song: history, completion. */
     listenedSeconds: number;
+    /** The same stretch in the listener's time: when the play started. */
+    realSeconds: number;
     lastTickAt: number | null;
     lastMediaTime: number | null;
     recorded: boolean;
   }>({
     track: null,
     listenedSeconds: 0,
+    realSeconds: 0,
     lastTickAt: null,
     lastMediaTime: null,
     recorded: false,
@@ -499,11 +503,14 @@ export function useAudioEngine() {
       !audio.seeking &&
       audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
     if (canAccumulate && session.lastTickAt !== null && session.lastMediaTime !== null) {
-      session.listenedSeconds += creditedListeningSeconds(
+      const speed = deckSpeedRef.current[activeDeckRef.current];
+      const heard = creditedListeningSeconds(
         audio.currentTime - session.lastMediaTime,
         (performance.now() - session.lastTickAt) / 1000,
-        deckSpeedRef.current[activeDeckRef.current]
+        speed
       );
+      session.listenedSeconds += heard;
+      session.realSeconds += heard / speed;
     }
     markSessionClock(audio);
   }
@@ -548,6 +555,7 @@ export function useAudioEngine() {
     playbackSessionRef.current = {
       track: track && !isRadioTrack(track.filePath) ? track : null,
       listenedSeconds: 0,
+      realSeconds: 0,
       lastTickAt: null,
       lastMediaTime: null,
       recorded: false,
@@ -578,6 +586,7 @@ export function useAudioEngine() {
       await window.electronAPI.db.history.recordPlay({
         trackId: track.id,
         playedSeconds,
+        realSeconds: session.realSeconds,
         duration,
         // Explicit rather than relying on the handler's default, so the
         // 'library' / 'radio' contract in `packages/contracts/src/ipc/history.ts`
@@ -1264,8 +1273,11 @@ export function useAudioEngine() {
       applyDeckSpeed('B');
       fitCrossfadeToSpeed();
       // Lyrics time their words from the store's position and re-measure on a
-      // speed change, so hand them a fresh one rather than the last tick's.
-      if (audio && playing) _setCurrentTime(audio.currentTime);
+      // speed change, so hand them a fresh one rather than the last tick's. Paused
+      // and just after a seek too: no tick has written those yet.
+      if (audio && audio.readyState >= HTMLMediaElement.HAVE_METADATA && !audio.seeking) {
+        _setCurrentTime(audio.currentTime);
+      }
     });
   }, [_setCurrentTime]);
 
