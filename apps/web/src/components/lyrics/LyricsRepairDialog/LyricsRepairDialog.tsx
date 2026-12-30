@@ -20,6 +20,7 @@ export default function LyricsRepairDialog() {
     view,
     statusLabel,
     isSaving,
+    viewsRef,
     onViewChange,
     onPicked,
     onBackToAuto,
@@ -54,6 +55,7 @@ export default function LyricsRepairDialog() {
         </DialogHeader>
 
         <div
+          ref={viewsRef}
           role="group"
           aria-label={t('repair.views')}
           className="flex shrink-0 gap-1 rounded-xl border border-border/30 p-1"

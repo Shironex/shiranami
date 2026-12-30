@@ -1,3 +1,4 @@
+import type { RefObject } from 'react';
 import type { useTranslation } from 'react-i18next';
 import type { useTrackLyrics } from '@/hooks/useTrackLyrics';
 import type { Track } from '@/stores/types';
@@ -12,6 +13,7 @@ export interface ILyricsRepairDialogView {
   readonly view: LyricsRepairView;
   readonly statusLabel: string;
   readonly isSaving: boolean;
+  readonly viewsRef: RefObject<HTMLDivElement | null>;
   readonly onViewChange: (view: LyricsRepairView) => void;
   readonly onPicked: () => void;
   readonly onBackToAuto: () => void;

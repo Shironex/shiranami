@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSetLyricsContentMutation } from '@/hooks/queries/useLyricsRepair';
 import { useTrackLyrics } from '@/hooks/useTrackLyrics';
@@ -22,6 +22,8 @@ export function useLyricsRepairDialog(): ILyricsRepairDialogView {
   const [chosen, setChosen] = useState<LyricsRepairView | null>(null);
   const view = chosen ?? (lyrics.isLoading || lyrics.synced?.length ? 'timing' : 'search');
 
+  const viewsRef = useRef<HTMLDivElement>(null);
+
   return {
     t,
     track,
@@ -30,7 +32,12 @@ export function useLyricsRepairDialog(): ILyricsRepairDialogView {
     statusLabel: t(STATUS_KEY[lyrics.choice]),
     isSaving: content.isPending,
     onViewChange: setChosen,
-    onPicked: () => setChosen('timing'),
+    viewsRef,
+    onPicked: () => {
+      setChosen('timing');
+      // The pressed result unmounts; keep the keyboard on the view it opened.
+      viewsRef.current?.querySelector('button')?.focus();
+    },
     onBackToAuto: () => content.mutate({ choice: 'auto' }),
     onSetNone: () => content.mutate({ choice: 'none' }),
     onClose: close,

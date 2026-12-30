@@ -120,6 +120,7 @@ describe('LyricsRepairDialog', () => {
         null
       )
     );
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Timing' })).toHaveFocus());
   });
 
   it('says when a search fails', async () => {
