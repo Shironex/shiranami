@@ -25,6 +25,9 @@ import { WindDownOverlay } from '@/components/shared/WindDownOverlay';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 
 const OverviewView = lazy(() => import('@/components/overview/OverviewView/OverviewView'));
+const LyricsRepairDialog = lazy(
+  () => import('@/components/lyrics/LyricsRepairDialog/LyricsRepairDialog')
+);
 const SettingsView = lazy(() => import('@/components/settings/SettingsView/SettingsView'));
 const SearchView = lazy(() => import('@/components/search/SearchView/SearchView'));
 const HistoryView = lazy(() => import('@/components/history/HistoryView/HistoryView'));
@@ -82,6 +85,7 @@ import { useDebugPanel } from '@/hooks/useDebugPanel';
 import { DevProfiler } from '@/components/debug/DevProfiler';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useLyricsRepairStore } from '@/stores/useLyricsRepairStore';
 import { useCompactStore } from '@/stores/useCompactStore';
 import { useSanctuaryStore } from '@/stores/useSanctuaryStore';
 import { useLayoutStore } from '@/stores/useLayoutStore';
@@ -196,6 +200,7 @@ function App() {
   const showVisualizer = useUIStore(s => s.showVisualizer);
   const visualizerPosition = useLayoutStore(s => s.visualizerPosition);
   const compactMode = useCompactStore(s => s.compactMode);
+  const repairingLyrics = useLyricsRepairStore(s => s.track !== null);
   const sanctuaryActive = useSanctuaryStore(s => s.sanctuaryActive);
   // Sanctuary replaces the whole shell (sidebar, top bar, player bar) with the
   // fullscreen immersive player; the z-0 theme/bloom layers stay mounted
@@ -369,6 +374,14 @@ function App() {
                 <NamingCeremony />
               </Suspense>
             </ErrorBoundary>
+
+            {repairingLyrics && (
+              <ErrorBoundary viewName="LyricsRepairDialog">
+                <Suspense fallback={null}>
+                  <LyricsRepairDialog />
+                </Suspense>
+              </ErrorBoundary>
+            )}
 
             {compactMode && (
               <ErrorBoundary viewName="CompactPlayer" compact>

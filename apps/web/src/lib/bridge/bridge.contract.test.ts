@@ -63,9 +63,9 @@ describe('bridge channel coverage', () => {
     expect(mapped).toHaveLength(ALL_IPC_CHANNELS.length);
   });
 
-  it('covers all 185 channels: 135 v1 invoke, 23 v2 invoke, 20 v1 + 7 v2 events', () => {
-    expect(ALL_IPC_CHANNELS.length).toBe(185);
-    expect(mapped).toHaveLength(185);
+  it('covers all 189 channels: 135 v1 invoke, 27 v2 invoke, 20 v1 + 7 v2 events', () => {
+    expect(ALL_IPC_CHANNELS.length).toBe(189);
+    expect(mapped).toHaveLength(189);
   });
 
   it('resolves every mapped channel to a function on the installed surface', () => {

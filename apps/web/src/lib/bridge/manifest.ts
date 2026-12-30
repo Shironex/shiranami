@@ -87,6 +87,10 @@ export const CHANNEL_IMPLEMENTATIONS: Record<IpcChannelName, ChannelPath> = {
   'lyrics:save-batch': ['lyrics', 'saveBatch'],
   'lyrics:save-cancel': ['lyrics', 'saveCancel'],
   'lyrics:save-progress': ['lyrics', 'onSaveProgress'],
+  'lyrics:repair-get': ['lyrics', 'repairGet'],
+  'lyrics:repair-search': ['lyrics', 'repairSearch'],
+  'lyrics:repair-set-content': ['lyrics', 'repairSetContent'],
+  'lyrics:repair-set-offset': ['lyrics', 'repairSetOffset'],
   'weather:geocode': ['weather', 'geocode'],
   'weather:get-current': ['weather', 'getCurrent'],
 

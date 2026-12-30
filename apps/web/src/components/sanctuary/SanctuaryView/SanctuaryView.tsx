@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import type { SanctuaryClockFace } from '@/stores/useSanctuaryStore';
 import { Companion } from '@/components/companion/Companion';
 import { VinylRecord } from '@/components/shared/VinylRecord';
+import { FixLyricsButton } from '@/components/lyrics/FixLyricsButton';
 import { LyricsFocus } from '@/components/lyrics/LyricsFocus';
 import { PlayerControls } from '@/components/player/PlayerControls';
 import { SeekBar } from '@/components/player/SeekBar';
@@ -141,6 +142,7 @@ export default function SanctuaryView() {
             <TooltipContent side="bottom">{variantToggleLabel}</TooltipContent>
           </Tooltip>
         )}
+        <FixLyricsButton className="glass-subtle" />
         <Tooltip>
           <TooltipTrigger asChild>
             <IconButton

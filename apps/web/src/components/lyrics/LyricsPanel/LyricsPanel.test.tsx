@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactElement } from 'react';
@@ -10,6 +11,7 @@ const EMPTY_LYRICS_VIEW: ReturnType<typeof useLyricsView> = {
   synced: null,
   plain: null,
   source: null,
+  choice: 'auto',
   activeLine: -1,
   isLoading: false,
   isError: false,
@@ -42,9 +44,13 @@ function setLyricsView(overrides: Partial<typeof EMPTY_LYRICS_VIEW> = {}): void 
   useLyricsViewMock.mockReturnValue({ ...EMPTY_LYRICS_VIEW, ...overrides });
 }
 
-/** The source badge's Radix tooltip needs a provider in the tree. */
+/** The header's Radix tooltips need a provider in the tree. */
 function renderPanel(ui: ReactElement) {
-  return render(<TooltipProvider>{ui}</TooltipProvider>);
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <TooltipProvider>{ui}</TooltipProvider>
+    </QueryClientProvider>
+  );
 }
 
 beforeEach(() => {
@@ -68,26 +74,26 @@ describe('LyricsPanel', () => {
   });
 
   it('renders the panel header title when a track is playing', () => {
-    render(<LyricsPanel />);
+    renderPanel(<LyricsPanel />);
 
     expect(screen.getByRole('heading', { name: 'Lyrics' })).toBeInTheDocument();
   });
 
   it('renders the header action when provided', () => {
-    render(<LyricsPanel headerAction={<button type="button">Flip</button>} />);
+    renderPanel(<LyricsPanel headerAction={<button type="button">Flip</button>} />);
 
     expect(screen.getByRole('button', { name: 'Flip' })).toBeInTheDocument();
   });
 
   it('shows the loading label while lyrics are loading', () => {
     setLyricsView({ isLoading: true });
-    render(<LyricsPanel />);
+    renderPanel(<LyricsPanel />);
 
     expect(screen.getByText('Finding lyrics...')).toBeInTheDocument();
   });
 
   it('shows the empty label when no lyrics are found', () => {
-    render(<LyricsPanel />);
+    renderPanel(<LyricsPanel />);
 
     expect(screen.getByText('No lyrics found')).toBeInTheDocument();
   });
@@ -100,7 +106,7 @@ describe('LyricsPanel', () => {
       ],
       activeLine: 0,
     });
-    render(<LyricsPanel />);
+    renderPanel(<LyricsPanel />);
 
     expect(screen.getByRole('button', { name: 'Panel synced one' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Panel synced two' })).toBeInTheDocument();
@@ -133,5 +139,12 @@ describe('LyricsPanel', () => {
     expect(screen.queryByText('Local')).not.toBeInTheDocument();
     expect(screen.queryByText('Embedded')).not.toBeInTheDocument();
     expect(screen.queryByText('LRCLIB')).not.toBeInTheDocument();
+  });
+
+  it('names a picked result as the user choice', () => {
+    setLyricsView({ plain: 'Mine', source: 'lrclib', choice: 'picked' });
+    renderPanel(<LyricsPanel />);
+
+    expect(screen.getByText('Your pick')).toBeInTheDocument();
   });
 });

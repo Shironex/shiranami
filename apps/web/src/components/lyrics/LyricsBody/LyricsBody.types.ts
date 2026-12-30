@@ -41,6 +41,8 @@ export interface ILyricsBodyProps {
   readonly stateContainerClassName?: string;
   /** Optional className for the empty-state icon + label group. */
   readonly emptyClassName?: string;
+  /** Offered under the empty and error states. */
+  readonly emptyAction?: ReactNode;
 }
 
 export interface ILyricsBodyView {
