@@ -170,7 +170,6 @@ impl YtDlpDownloader {
                 (ffmpeg.is_file() && ffprobe_path(directory, Platform::HOST).is_file())
                     .then_some(ffmpeg)
             }
-            FfmpegAvailability::OnPath => Some(PathBuf::from("ffmpeg")),
             FfmpegAvailability::Absent => None,
         }
     }
@@ -260,7 +259,12 @@ impl DownloadRunner for YtDlpDownloader {
         let print_to =
             std::env::temp_dir().join(format!("shiranami-ytdlp-{}.txt", uuid::Uuid::new_v4()));
 
-        let argv = args::download(&request.url, &output_template, &print_to, &self.ffmpeg)
+        // Told to use a folder with no ffmpeg in it, yt-dlp fails.
+        let ffmpeg = match self.ffmpeg_program() {
+            Some(_) => &self.ffmpeg,
+            None => &FfmpegAvailability::Absent,
+        };
+        let argv = args::download(&request.url, &output_template, &print_to, ffmpeg)
             .map_err(DownloadFailure::Failed)?;
 
         let observer = Observer {

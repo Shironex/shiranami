@@ -248,6 +248,22 @@ async fn without_ffmpeg_nothing_is_downloaded_and_the_reason_is_named() {
 
     assert_eq!(code(&failure), "yt_dlp_split_needs_ffmpeg");
     assert!(bench.tools.runs().is_empty());
+
+    // One file, the choice that is left, asks for nothing ffmpeg has to do.
+    bench
+        .runner()
+        .download(
+            &bench.request("Mix", true),
+            &bench.events,
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("downloaded");
+    let runs = bench.tools.runs();
+    assert_eq!(runs.len(), 1);
+    for needs_it in ["-x", "--add-metadata", "--ffmpeg-location"] {
+        assert!(!runs[0].contains(&needs_it.to_owned()), "{needs_it}");
+    }
 }
 
 #[tokio::test]
