@@ -13,6 +13,7 @@
 //! run any more.
 
 use std::fs::{File, TryLockError};
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -26,6 +27,9 @@ const OWNER: &str = ".owner";
 
 /// A work folder younger than this may be about to get its lock.
 const JUST_MADE: Duration = Duration::from_secs(10);
+
+/// On a disk without file locks only age can tell, and no run takes this long.
+const NO_LONGER_RUNNING: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// How long to keep trying to delete a work folder. Windows refuses while a
 /// file in it is open, and a killed program takes a moment to let go.
@@ -57,8 +61,8 @@ impl Staging {
         let path = parent.join(uuid::Uuid::new_v4().to_string());
         let owner = std::fs::create_dir_all(&path).and_then(|()| {
             let owner = File::create(path.join(OWNER))?;
-            owner.try_lock()?;
-            Ok(owner)
+            let locked = owner.try_lock();
+            keep(owner, locked)
         });
         match owner {
             Ok(owner) => Ok(Self {
@@ -76,6 +80,17 @@ impl Staging {
     /// Where it is.
     pub fn path(&self) -> &Path {
         &self.path
+    }
+}
+
+/// The owner file, unless another run has it.
+///
+/// Some disks have no file locks. The lock only helps to clear up later, so
+/// that is no reason to refuse a download.
+fn keep(owner: File, locked: std::result::Result<(), TryLockError>) -> std::io::Result<File> {
+    match locked {
+        Ok(()) | Err(TryLockError::Error(_)) => Ok(owner),
+        Err(error @ TryLockError::WouldBlock) => Err(error.into()),
     }
 }
 
@@ -116,7 +131,7 @@ fn parent() -> PathBuf {
 ///
 /// Safe at any time, and beside another copy of the app: see the module docs.
 pub async fn sweep() {
-    // Deleting a gigabyte takes a moment, and nobody waits for the answer.
+    // Off the runtime: deleting a gigabyte takes a moment.
     let _ = tokio::task::spawn_blocking(|| sweep_in(&parent(), JUST_MADE)).await;
 }
 
@@ -146,16 +161,27 @@ fn is_ours(entry: &std::fs::DirEntry) -> bool {
 
 /// Whether the run that made this folder is over.
 fn is_abandoned(entry: &std::fs::DirEntry, just_made: Duration) -> bool {
-    match File::open(entry.path().join(OWNER)).map(|owner| owner.try_lock()) {
-        Ok(Ok(())) => {}
-        Ok(Err(TryLockError::WouldBlock)) => return false,
-        // Never locked, or this disk has no locks: only its age can tell.
-        Ok(Err(TryLockError::Error(_))) | Err(_) => {}
+    let made = entry.metadata().and_then(|metadata| metadata.modified());
+    let Some(age) = made.ok().and_then(|at| at.elapsed().ok()) else {
+        return false;
+    };
+    // First, because looking at the lock takes it for a moment, and a run that
+    // has just made this folder needs it then.
+    age >= just_made
+        && is_over(
+            File::open(entry.path().join(OWNER)).and_then(|owner| Ok(owner.try_lock()?)),
+            age,
+        )
+}
+
+/// What taking the lock of a folder this old says about its run.
+fn is_over(locked: std::io::Result<()>, age: Duration) -> bool {
+    match locked.map_err(|error| error.kind()) {
+        // Free, or its run ended before it could make the file.
+        Ok(()) | Err(ErrorKind::NotFound) => true,
+        Err(ErrorKind::WouldBlock) => false,
+        Err(_) => age >= NO_LONGER_RUNNING,
     }
-    entry
-        .metadata()
-        .and_then(|metadata| metadata.modified())
-        .is_ok_and(|at| at.elapsed().is_ok_and(|age| age >= just_made))
 }
 
 #[cfg(test)]
@@ -199,6 +225,43 @@ mod tests {
         assert!(!abandoned.exists());
         assert!(used.path().exists(), "its run is still going");
         assert!(file.exists() && others.iter().all(|other| other.exists()));
+    }
+
+    /// A sweep looks at every folder's lock, and looking takes it.
+    #[test]
+    fn a_sweep_never_gets_in_the_way_of_a_new_work_folder() {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for _ in 0..3 {
+                scope.spawn(|| {
+                    while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                        sweep_in(temp.path(), JUST_MADE);
+                    }
+                });
+            }
+            let made: Vec<_> = (0..2_000)
+                .map(|_| Staging::create_in(temp.path()).map(drop))
+                .collect();
+            done.store(true, std::sync::atomic::Ordering::Relaxed);
+            let failed = made.iter().filter(|made| made.is_err()).count();
+            assert_eq!(failed, 0);
+        });
+    }
+
+    #[test]
+    fn a_disk_without_locks_still_gets_a_work_folder_and_keeps_it() {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let owner = || File::create(temp.path().join(OWNER)).expect("create");
+        let no_locks = || std::io::Error::from(ErrorKind::Unsupported);
+
+        assert!(keep(owner(), Err(TryLockError::Error(no_locks()))).is_ok());
+        assert!(keep(owner(), Err(TryLockError::WouldBlock)).is_err());
+
+        let an_hour = Duration::from_secs(60 * 60);
+        assert!(!is_over(Err(no_locks()), an_hour), "it may be running");
+        assert!(is_over(Err(no_locks()), NO_LONGER_RUNNING));
+        assert!(is_over(Err(ErrorKind::NotFound.into()), an_hour));
     }
 
     /// Unix refuses to delete from a folder without write permission, which
