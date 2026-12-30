@@ -28,14 +28,14 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use shiranami_core::models::lyrics::LyricsResult;
+use shiranami_core::models::lyrics::{LyricsCandidate, LyricsResult, LyricsSource};
 
 use crate::lyrics::cache::{InflightLookups, LyricsCache, cache_key};
 use crate::lyrics::embedded::read_embedded_lyrics;
 use crate::lyrics::error::{LyricsError, Result};
 use crate::lyrics::local::{SidecarGuard, existing_lyric_sidecar, load_local_lyrics};
 use crate::lyrics::lrclib::{LrclibClient, LrclibLyrics, LrclibOutcome, LrclibQuery};
-use crate::lyrics::parse::{has_plain_lyrics, has_synced_lyrics};
+use crate::lyrics::parse::{has_plain_lyrics, has_synced_lyrics, parse_lrc};
 use crate::lyrics::writeback::{SidecarOutcome, SidecarSkip, save_synced_sidecar};
 
 /// The two app-level facts the ladder consults.
@@ -188,6 +188,18 @@ impl LyricsService {
             Some(error) => Err(LyricsError::Lookup(error)),
             None => Ok(empty_result()),
         }
+    }
+
+    /// Search the directory for a title and artist the user typed.
+    ///
+    /// # Errors
+    ///
+    /// [`LyricsError::Lookup`] when the directory could not be reached.
+    pub async fn search(&self, title: &str, artist: &str) -> Result<Vec<LyricsCandidate>> {
+        self.lrclib
+            .candidates(title, artist)
+            .await
+            .map_err(LyricsError::Lookup)
     }
 
     /// Whether the user has opted in to saving fetched lyrics.
@@ -393,6 +405,17 @@ pub enum SaveOutcome {
     LookupFailed,
     /// Lyrics were found and the filesystem refused the write.
     WriteFailed,
+}
+
+/// The result for a track whose lyrics the user picked: the stored text, with
+/// no file, cache or network consulted.
+#[must_use]
+pub fn picked_result(synced_lrc: Option<&str>, plain: Option<String>) -> LyricsResult {
+    LyricsResult {
+        synced: synced_lrc.map(parse_lrc).filter(|lines| !lines.is_empty()),
+        plain,
+        source: Some(LyricsSource::Lrclib),
+    }
 }
 
 /// The raw LRC document behind `found`, but only when it actually carries timed

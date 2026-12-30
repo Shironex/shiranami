@@ -39,8 +39,8 @@ pub use batch::{
     save_lyrics_for_tracks,
 };
 pub use error::{LookupFailure, LyricsError, Result};
-pub use lrclib::{LrclibClient, LrclibLyrics, LrclibOutcome, LrclibQuery};
+pub use lrclib::{LYRICS_TEXT_MAX_BYTES, LrclibClient, LrclibLyrics, LrclibOutcome, LrclibQuery};
 pub use parse::{has_plain_lyrics, has_synced_lyrics, parse_lrc};
 pub use query::build_search_queries;
-pub use service::{LyricsPolicy, LyricsRequest, LyricsService, SaveOutcome};
+pub use service::{LyricsPolicy, LyricsRequest, LyricsService, SaveOutcome, picked_result};
 pub use writeback::{SidecarOutcome, SidecarSkip};

@@ -26,7 +26,7 @@
 
 use serde::Deserialize;
 use shiranami_core::constants::UNKNOWN_ALBUM;
-use shiranami_core::models::lyrics::{LyricsResult, LyricsSource};
+use shiranami_core::models::lyrics::{LyricsCandidate, LyricsResult, LyricsSource};
 use shiranami_net::{HttpClient, RequestOptions};
 
 use crate::lyrics::error::LookupFailure;
@@ -76,6 +76,27 @@ pub struct LrclibQuery {
     pub album: Option<String>,
     /// Track length in seconds.
     pub duration_seconds: Option<f64>,
+}
+
+/// How many candidates one search returns. LRCLIB itself answers at most 20.
+pub const SEARCH_RESULT_LIMIT: usize = 20;
+
+/// The longest lyric document one candidate may carry, in bytes. Real lyric
+/// files are a few kilobytes; records are user-submitted, so a bound keeps one
+/// bad record out of the webview and the database.
+pub const LYRICS_TEXT_MAX_BYTES: usize = 64 * 1024;
+
+/// A search record with the naming fields the picker shows.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LrclibCandidateRecord {
+    id: i64,
+    track_name: Option<String>,
+    artist_name: Option<String>,
+    album_name: Option<String>,
+    duration: Option<f64>,
+    #[serde(flatten)]
+    lyrics: LrclibRecord,
 }
 
 /// The two LRCLIB endpoints v1 used.
@@ -158,6 +179,54 @@ impl LrclibClient {
                 Ok(LrclibOutcome::Missing)
             }
         }
+    }
+
+    /// Every candidate for a title and artist the user typed: the fielded
+    /// search first, then one free-text search when that finds nothing.
+    ///
+    /// Nothing here is cached: a search is the user asking again.
+    ///
+    /// # Errors
+    ///
+    /// [`LookupFailure`] when a request failed. An empty list means the
+    /// directory answered and has nothing.
+    pub async fn candidates(
+        &self,
+        title: &str,
+        artist: &str,
+    ) -> Result<Vec<LyricsCandidate>, LookupFailure> {
+        if !artist.is_empty() {
+            let found = self
+                .search_candidates(&[
+                    ("track_name", title.to_owned()),
+                    ("artist_name", artist.to_owned()),
+                ])
+                .await?;
+            if !found.is_empty() {
+                return Ok(found);
+            }
+        }
+
+        let free_text = format!("{title} {artist}").trim().to_owned();
+        self.search_candidates(&[("q", free_text)]).await
+    }
+
+    async fn search_candidates(
+        &self,
+        params: &[(&str, String)],
+    ) -> Result<Vec<LyricsCandidate>, LookupFailure> {
+        let url = format!("{}/search{}", self.base, query_string(params));
+        let records: Vec<LrclibCandidateRecord> = self
+            .http
+            .json(&url, RequestOptions::default())
+            .await
+            .map_err(|error| LookupFailure::of(&error))?;
+
+        Ok(records
+            .into_iter()
+            .filter_map(into_candidate)
+            .take(SEARCH_RESULT_LIMIT)
+            .collect())
     }
 
     /// `GET /get` — the exact-match endpoint.
@@ -253,6 +322,32 @@ fn into_result(record: LrclibRecord) -> Option<LrclibLyrics> {
     })
 }
 
+/// A pickable candidate, or `None` when the record has no usable lyric text.
+fn into_candidate(record: LrclibCandidateRecord) -> Option<LyricsCandidate> {
+    let usable = |text: &String| !text.trim().is_empty() && text.len() <= LYRICS_TEXT_MAX_BYTES;
+    // Parsed, not merely non-empty, for the reason `synced_document_of` gives.
+    let synced_lrc = record
+        .lyrics
+        .synced_lyrics
+        .filter(usable)
+        .filter(|text| !parse_lrc(text).is_empty());
+    let plain = record.lyrics.plain_lyrics.filter(usable);
+
+    if synced_lrc.is_none() && plain.is_none() {
+        return None;
+    }
+
+    Some(LyricsCandidate {
+        id: record.id,
+        title: record.track_name.unwrap_or_default(),
+        artist: record.artist_name.unwrap_or_default(),
+        album: record.album_name.filter(|album| !album.is_empty()),
+        duration_seconds: record.duration.filter(|seconds| *seconds > 0.0),
+        synced_lrc,
+        plain,
+    })
+}
+
 /// `?a=1&b=2`, omitting empty values and encoding the rest.
 ///
 /// Empty parameters are dropped rather than sent blank because that is what the
@@ -286,6 +381,31 @@ fn format_duration(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_candidate_needs_usable_text_and_keeps_only_parsable_timings() {
+        let record = |synced: &str, plain: Option<&str>| {
+            serde_json::from_value::<LrclibCandidateRecord>(serde_json::json!({
+                "id": 7,
+                "trackName": "Song",
+                "artistName": "Artist",
+                "albumName": "",
+                "duration": 0,
+                "syncedLyrics": synced,
+                "plainLyrics": plain,
+            }))
+            .expect("the directory's record shape")
+        };
+
+        assert!(into_candidate(record("[ar:Nobody]", None)).is_none());
+        assert!(into_candidate(record(&"a".repeat(LYRICS_TEXT_MAX_BYTES + 1), None)).is_none());
+
+        let found = into_candidate(record("[ar:Nobody]", Some("Words"))).expect("plain text");
+        assert_eq!(found.synced_lrc, None);
+        assert_eq!(found.plain.as_deref(), Some("Words"));
+        assert_eq!(found.album, None);
+        assert_eq!(found.duration_seconds, None);
+    }
 
     #[test]
     fn a_record_with_neither_form_of_lyrics_is_not_a_result() {
