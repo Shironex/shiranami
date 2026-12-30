@@ -275,7 +275,14 @@ export default function NowPlayingView() {
           {/* Controls + volume in one row */}
           <div className="flex items-center gap-2 @5xl:gap-3 flex-wrap justify-center">
             <PlayerControls />
-            <div className="w-px h-5 bg-border/30" />
+            {/* Dropped where a side panel makes the row wrap: it would hang on
+                the end of the first line, dividing nothing. */}
+            <div
+              className={cn(
+                'w-px h-5 bg-border/30',
+                panelVisible && '@3xl:hidden @min-[59rem]:block'
+              )}
+            />
             <div className="flex items-center gap-2">
               <VolumeControl sliderClassName="w-16 @5xl:w-20 @7xl:w-24" />
               {showSpeed && <SpeedControl />}

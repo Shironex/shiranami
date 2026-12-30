@@ -28,7 +28,7 @@ describe('PlayerBarPreview', () => {
   it('renders every optional element expanded with the shipping defaults', () => {
     const { container } = render(<PlayerBarPreview />);
 
-    // Album art, favorite, two time labels, seven utility buttons, volume.
+    // Album art, favorite, two time labels, eight utility buttons, volume.
     const elements = container.querySelectorAll(ELEMENT);
     expect(elements).toHaveLength(13);
     for (const element of elements) {
