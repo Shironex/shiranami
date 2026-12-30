@@ -7,6 +7,9 @@ import type { Track } from '@/stores/types';
 
 import SpeedControl from './SpeedControl';
 
+/** The panel is a lazy chunk, slow to arrive the first time on a busy machine. */
+const PANEL_LOAD = { timeout: 5000 };
+
 /** Seed the chosen sound and what is playing. */
 function seed(preset: SpeedPresetId, filePath = '/music/test.mp3'): void {
   useSpeedStore.getState().applyPreset(preset);
@@ -50,8 +53,10 @@ export const Normal: Story = {
     },
   ],
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Speed' }));
-    await expect(await screen.findByRole('slider', { name: 'Speed' })).toBeInTheDocument();
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Speed and reverb' }));
+    await expect(
+      await screen.findByRole('slider', { name: 'Speed' }, PANEL_LOAD)
+    ).toBeInTheDocument();
     await expect(screen.getByRole('button', { name: 'Normal' })).toHaveAttribute(
       'aria-pressed',
       'true'
@@ -70,7 +75,7 @@ export const SlowedReverb: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole('button', { name: 'Speed 0.85×, reverb 50%' }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Normal' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Normal' }, PANEL_LOAD));
     await expect(useSpeedStore.getState().speed).toBe(1);
     await expect(useSpeedStore.getState().reverb).toBe(0);
   },
@@ -85,9 +90,9 @@ export const DuringRadio: Story = {
     },
   ],
   play: async ({ canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Speed' }));
+    await userEvent.click(within(canvasElement).getByRole('button', { name: 'Speed and reverb' }));
     await expect(
-      await screen.findByText('Radio and previews play at normal speed.')
+      await screen.findByText('Radio and previews play at normal speed.', {}, PANEL_LOAD)
     ).toBeInTheDocument();
   },
 };

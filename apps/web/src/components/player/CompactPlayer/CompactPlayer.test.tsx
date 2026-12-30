@@ -110,6 +110,6 @@ describe('CompactPlayer', () => {
     usePlaybackStore.setState({ currentTrack: makeTrack() });
     renderCompact();
 
-    expect(screen.getByRole('button', { name: 'Speed' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Speed and reverb' })).toBeInTheDocument();
   });
 });

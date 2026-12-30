@@ -32,7 +32,7 @@ describe('SpeedControl', () => {
   it('is a plain button while songs play as recorded', () => {
     renderControl();
 
-    expect(screen.getByRole('button', { name: 'Speed' })).toHaveTextContent('');
+    expect(screen.getByRole('button', { name: 'Speed and reverb' })).toHaveTextContent('');
   });
 
   it('reads the speed out while it is changed', () => {
@@ -56,7 +56,7 @@ describe('SpeedControl', () => {
     playing('shiranami-radio://station');
     renderControl();
 
-    const button = screen.getByRole('button', { name: 'Speed' });
+    const button = screen.getByRole('button', { name: 'Speed and reverb' });
     expect(button).not.toHaveClass('text-primary');
     expect(button).toHaveTextContent('');
   });
@@ -65,7 +65,7 @@ describe('SpeedControl', () => {
     const user = userEvent.setup();
     renderControl();
 
-    await user.click(screen.getByRole('button', { name: 'Speed' }));
+    await user.click(screen.getByRole('button', { name: 'Speed and reverb' }));
 
     expect(await screen.findByRole('slider', { name: 'Reverb' })).toBeInTheDocument();
   });

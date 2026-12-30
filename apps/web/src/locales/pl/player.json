@@ -36,6 +36,7 @@
   "volume": "Głośność",
   "seek": "Przewiń",
   "speed": {
+    "open": "Tempo i pogłos",
     "title": "Tempo",
     "on": "Tempo {{speed}}",
     "onWithReverb": "Tempo {{speed}}, pogłos {{reverb}}",

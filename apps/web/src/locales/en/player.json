@@ -36,6 +36,7 @@
   "volume": "Volume",
   "seek": "Seek",
   "speed": {
+    "open": "Speed and reverb",
     "title": "Speed",
     "on": "Speed {{speed}}",
     "onWithReverb": "Speed {{speed}}, reverb {{reverb}}",

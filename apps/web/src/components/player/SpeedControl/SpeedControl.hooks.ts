@@ -10,7 +10,7 @@ export function useSpeedControl({ side = 'top' }: ISpeedControlProps): ISpeedCon
   const speed = useEffectiveSpeed();
   const reverb = useSpeedStore(s => (follows ? s.reverb : 0));
 
-  const title = t('speed.title');
+  const title = t('speed.open');
   const values = {
     speed: formatSpeed(speed, i18n.language),
     reverb: formatReverb(reverb, i18n.language),

@@ -50,6 +50,14 @@ describe('SpeedPanel', () => {
     expect(screen.queryByRole('button', { pressed: true })).not.toBeInTheDocument();
   });
 
+  it('reads the slider values out the way they are shown', () => {
+    useSpeedStore.getState().applyPreset('slowedReverb');
+    render(<SpeedPanel />);
+    const spoken = (name: string) => screen.getByRole('slider', { name });
+    expect(spoken('Speed')).toHaveAttribute('aria-valuetext', '0.85×');
+    expect(spoken('Reverb')).toHaveAttribute('aria-valuetext', '50%');
+  });
+
   describe('while the speed slider moves', () => {
     beforeEach(() => {
       vi.useFakeTimers();

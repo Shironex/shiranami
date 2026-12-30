@@ -13,7 +13,7 @@ export default function SpeedPanel() {
       onClick={() => onSelectPreset(preset.id)}
       aria-pressed={preset.selected}
       className={cn(
-        'focus-ring rounded-lg px-2 py-1.5 text-xs transition-colors',
+        'focus-ring rounded-lg px-1 py-1.5 text-xs whitespace-nowrap transition-colors',
         preset.selected
           ? 'bg-primary/15 text-primary'
           : 'bg-foreground/[0.04] text-muted-foreground hover:bg-accent/50 hover:text-foreground'
@@ -40,7 +40,8 @@ export default function SpeedPanel() {
           value={[row.value]}
           onValueChange={([value]) => row.onChange(value)}
           aria-label={row.label}
-          className="py-2"
+          aria-valuetext={row.valueLabel}
+          className="h-6 py-0"
         />
       </div>
       <span className="w-10 shrink-0 text-right text-[11px] tabular-nums text-muted-foreground">
@@ -50,11 +51,11 @@ export default function SpeedPanel() {
   ));
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       <div role="group" aria-label={presetsLabel} className="grid grid-cols-2 gap-1.5">
         {presetChips}
       </div>
-      <div className="space-y-1.5">{sliderRows}</div>
+      <div>{sliderRows}</div>
       {streamNote && <p className="text-[11px] leading-snug text-muted-foreground">{streamNote}</p>}
     </div>
   );

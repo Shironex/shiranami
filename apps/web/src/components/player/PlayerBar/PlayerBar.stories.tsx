@@ -93,7 +93,7 @@ export const Default: Story = {
     await expect(canvas.getByRole('button', { name: 'Toggle lyrics' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Toggle queue' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Equalizer' })).toBeInTheDocument();
-    await expect(canvas.getByRole('button', { name: 'Speed' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Speed and reverb' })).toBeInTheDocument();
     // A local, non-radio track offers the add-to-favorites control.
     await expect(canvas.getByRole('button', { name: 'Add to favorites' })).toBeInTheDocument();
   },
