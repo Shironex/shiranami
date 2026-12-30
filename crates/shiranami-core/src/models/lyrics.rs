@@ -44,3 +44,51 @@ pub struct LyricsResult {
     /// Which source won; `None` when nothing was found.
     pub source: Option<LyricsSource>,
 }
+
+/// Which lyrics a track shows, as the user last chose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "kebab-case")]
+pub enum LyricsChoice {
+    /// The automatic source ladder.
+    Auto,
+    /// A result the user picked from a search.
+    Picked,
+    /// The user said this song has no lyrics.
+    None,
+}
+
+/// A track's lyrics repair, plus what to prefill a new search with.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsRepair {
+    /// Which lyrics the track shows.
+    pub choice: LyricsChoice,
+    /// Shift for timed lines in milliseconds, positive meaning later.
+    pub offset_ms: i32,
+    /// The track's title with upload noise removed.
+    pub search_title: String,
+    /// The track's artist, or empty when the tags name none.
+    pub search_artist: String,
+}
+
+/// One search result the user can pick.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct LyricsCandidate {
+    /// The directory's record id.
+    #[specta(type = Number)]
+    pub id: i64,
+    /// Song title as the directory has it.
+    pub title: String,
+    /// Artist as the directory has it.
+    pub artist: String,
+    /// Album, when the record names one.
+    pub album: Option<String>,
+    /// Length in seconds, when the record has one.
+    #[specta(type = Option<Number>)]
+    pub duration_seconds: Option<f64>,
+    /// The timed document, when the record has usable timed lines.
+    pub synced_lrc: Option<String>,
+    /// Plain text, when the record has it.
+    pub plain: Option<String>,
+}
