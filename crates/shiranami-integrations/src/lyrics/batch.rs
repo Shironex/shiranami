@@ -36,7 +36,8 @@ use specta::Type;
 use specta_typescript::Number;
 use tokio_util::sync::CancellationToken;
 
-use crate::lyrics::service::{LyricsRequest, LyricsService, SaveOutcome, WriteGate};
+use crate::lyrics::repair::WriteGate;
+use crate::lyrics::service::{LyricsRequest, LyricsService, SaveOutcome};
 use crate::lyrics::writeback::SidecarSkip;
 
 /// How many tracks are in flight at once. See the module docs.
@@ -314,7 +315,7 @@ pub const fn skip_reason(skip: SidecarSkip) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lyrics::service::AllowAll;
+    use crate::lyrics::repair::AllowAll;
 
     fn track(id: &str) -> LyricsBatchTrack {
         LyricsBatchTrack {

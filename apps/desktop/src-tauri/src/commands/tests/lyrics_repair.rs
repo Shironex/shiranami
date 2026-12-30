@@ -64,7 +64,7 @@ impl Library {
         )
         .await;
         let track_id = tracks::add(
-            &mut *state.conn().await.expect("a connection"),
+            &mut state.conn().await.expect("a connection"),
             &TrackCreateInput {
                 file_path: "/music/a.mp3".to_owned(),
                 title: "Song".to_owned(),
@@ -99,7 +99,7 @@ impl Library {
         let _ = stream.read(&mut [0_u8; 2048]).await.expect("its head");
 
         lyrics_repairs::set_content(
-            &mut *self.state.conn().await.expect("a connection"),
+            &mut self.state.conn().await.expect("a connection"),
             &self.track_id,
             LyricsChoice::Picked,
             Some("[00:01.00]Mine"),
@@ -159,7 +159,7 @@ impl Library {
 async fn a_fetch_answers_with_the_pick_and_asks_nobody() {
     let library = Library::new().await;
     lyrics_repairs::set_content(
-        &mut *library.state.conn().await.expect("a connection"),
+        &mut library.state.conn().await.expect("a connection"),
         &library.track_id,
         LyricsChoice::Picked,
         Some("[00:01.00]Mine"),
@@ -207,7 +207,7 @@ async fn a_pick_made_during_a_batch_lookup_leaves_no_lyric_file() {
 async fn the_batch_leaves_an_already_repaired_track_alone() {
     let library = Library::new().await;
     lyrics_repairs::set_content(
-        &mut *library.state.conn().await.expect("a connection"),
+        &mut library.state.conn().await.expect("a connection"),
         &library.track_id,
         LyricsChoice::None,
         None,
