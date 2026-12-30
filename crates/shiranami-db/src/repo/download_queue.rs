@@ -36,7 +36,7 @@
 //! `electron-store` under `downloads.queuePaused`, not in SQLite, and belongs to
 //! [`shiranami_core::store`].
 
-use shiranami_core::models::{DownloadQueueItem, DownloadQueueStatus};
+use shiranami_core::models::{DownloadChapter, DownloadQueueItem, DownloadQueueStatus};
 use sqlx::SqliteConnection;
 
 use crate::error::{DbError, Result};
@@ -60,7 +60,7 @@ pub async fn load(conn: &mut SqliteConnection) -> Result<Vec<DownloadQueueItem>>
     let rows = sqlx::query_as::<_, QueueRow>(
         "SELECT id, url, youtube_id, title, thumbnail, status, file_path, \
                 batch_id, batch_index, batch_source_title, batch_create_playlist, \
-                enqueued_at, started_at, finished_at \
+                enqueued_at, started_at, finished_at, chapters \
            FROM download_queue \
           ORDER BY enqueued_at ASC",
     )
@@ -87,8 +87,8 @@ pub async fn upsert(conn: &mut SqliteConnection, item: &DownloadQueueItem) -> Re
         "INSERT INTO download_queue \
            (id, url, youtube_id, title, thumbnail, status, file_path, \
             batch_id, batch_index, batch_source_title, batch_create_playlist, \
-            enqueued_at, started_at, finished_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14) \
+            enqueued_at, started_at, finished_at, chapters) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) \
          ON CONFLICT(id) DO UPDATE SET \
             url = excluded.url, \
             youtube_id = excluded.youtube_id, \
@@ -102,7 +102,8 @@ pub async fn upsert(conn: &mut SqliteConnection, item: &DownloadQueueItem) -> Re
             batch_create_playlist = excluded.batch_create_playlist, \
             enqueued_at = excluded.enqueued_at, \
             started_at = excluded.started_at, \
-            finished_at = excluded.finished_at",
+            finished_at = excluded.finished_at, \
+            chapters = excluded.chapters",
     )
     .bind(&item.id)
     .bind(&item.url)
@@ -118,6 +119,7 @@ pub async fn upsert(conn: &mut SqliteConnection, item: &DownloadQueueItem) -> Re
     .bind(item.enqueued_at)
     .bind(item.started_at)
     .bind(item.finished_at)
+    .bind(item.chapters.as_deref().map(chapters_to_column))
     .execute(conn)
     .await
     .map_err(|source| DbError::Query {
@@ -217,6 +219,24 @@ fn status_to_column(status: DownloadQueueStatus) -> &'static str {
     }
 }
 
+/// The chapters of a split download as the column stores them: a JSON array.
+///
+/// One column rather than a child table: the list is written and read whole,
+/// always with its item, and nothing ever queries into it.
+fn chapters_to_column(chapters: &[DownloadChapter]) -> String {
+    serde_json::to_string(chapters).unwrap_or_default()
+}
+
+/// Read [`chapters_to_column`] back.
+///
+/// An unreadable value restores the item without chapters, so it downloads as
+/// one file: a song the user can still play beats a queue that will not load.
+fn chapters_from_column(id: &str, column: Option<String>) -> Option<Vec<DownloadChapter>> {
+    serde_json::from_str(&column?)
+        .inspect_err(|error| tracing::warn!(id, %error, "unreadable chapters on a queue item"))
+        .ok()
+}
+
 /// Progress reported for a restored item: complete, or not started.
 const PROGRESS_DONE: f64 = 100.0;
 const PROGRESS_NONE: f64 = 0.0;
@@ -237,6 +257,7 @@ struct QueueRow {
     enqueued_at: i64,
     started_at: Option<i64>,
     finished_at: Option<i64>,
+    chapters: Option<String>,
 }
 
 impl From<QueueRow> for DownloadQueueItem {
@@ -253,6 +274,7 @@ impl From<QueueRow> for DownloadQueueItem {
         };
 
         Self {
+            chapters: chapters_from_column(&row.id, row.chapters),
             id: row.id,
             url: row.url,
             youtube_id: row.youtube_id,

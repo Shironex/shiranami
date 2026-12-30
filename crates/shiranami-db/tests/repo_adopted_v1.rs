@@ -116,6 +116,7 @@ async fn a_v1_download_queue_row_restores_as_queued() {
     assert_eq!(loaded[0].status, DownloadQueueStatus::Queued);
     assert_eq!(loaded[0].progress, 0.0);
     assert_eq!(loaded[0].enqueued_at, 1_767_225_600);
+    assert_eq!(loaded[0].chapters, None, "a v1 row is never a split");
 }
 
 #[tokio::test]

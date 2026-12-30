@@ -347,6 +347,7 @@ pub(crate) fn seed_item(
         batch_index: None,
         batch_source_title: None,
         batch_create_playlist: None,
+        chapters: None,
         enqueued_at,
         started_at: None,
         finished_at: None,

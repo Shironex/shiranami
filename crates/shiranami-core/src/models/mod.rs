@@ -50,7 +50,8 @@ pub use discord::{
     DiscordRpcSettingsPatch, SHIRANAMI_DISCORD_CLIENT_ID,
 };
 pub use download_queue::{
-    DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus, EnqueueDownloadInput,
+    ChapterLookup, DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus,
+    EnqueueDownloadInput,
 };
 pub use downloader::{
     CachedToolStatus, DependencyCheck, DependencyInstallProgress, DownloadLocation,

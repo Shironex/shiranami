@@ -54,6 +54,8 @@ pub mod tracks;
 
 // lane B — activity side (play history, download queue, radio, backup)
 pub mod backup;
+// Songs cut from a long video (migration `0012`), v2-born.
+pub mod chapter_tracks;
 pub mod download_queue;
 pub mod history;
 pub mod radio;

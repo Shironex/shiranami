@@ -214,6 +214,7 @@ impl QueueState {
             batch_index: input.batch_index,
             batch_source_title: input.batch_source_title,
             batch_create_playlist: input.batch_create_playlist,
+            chapters: input.chapters,
             enqueued_at: now,
             started_at: None,
             finished_at: None,
