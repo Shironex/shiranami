@@ -7,6 +7,13 @@ import { logger } from '@/lib/logger';
 /** Only videos longer than this, or of unknown length, are asked for chapters. */
 const CHAPTER_CHECK_MIN_SECONDS = 10 * 60;
 
+/**
+ * How long one question is gone before the next one comes up. Longer than the
+ * dialog takes to close and than a double click, so a second click or Enter
+ * meant for one video never answers for another.
+ */
+const NEXT_QUESTION_AFTER_MS = 400;
+
 /** A long video waiting for the user to choose one file or separate songs. */
 export interface ChapterPrompt extends ChapterLookup {
   readonly input: EnqueueDownloadInput;
@@ -77,7 +84,8 @@ export const useChapterSplitStore = create<ChapterSplitState & ChapterSplitActio
 
       if (!found?.chapters.length) return enqueue(input);
       const prompt = { ...found, input };
-      if (get().open) set({ waiting: [...get().waiting, prompt] });
+      const { open, waiting } = get();
+      if (open || waiting.length) set({ waiting: [...waiting, prompt] });
       else set({ prompt, open: true });
     },
 
@@ -98,8 +106,13 @@ export const useChapterSplitStore = create<ChapterSplitState & ChapterSplitActio
     },
 
     dismiss: () => {
-      const [next, ...waiting] = get().waiting;
-      set(next ? { prompt: next, waiting } : { open: false });
+      if (!get().open) return;
+      set({ open: false });
+      if (!get().waiting.length) return;
+      setTimeout(() => {
+        const [prompt, ...waiting] = get().waiting;
+        set({ prompt, open: true, waiting });
+      }, NEXT_QUESTION_AFTER_MS);
     },
   };
 });

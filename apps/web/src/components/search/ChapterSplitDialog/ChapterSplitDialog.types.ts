@@ -16,6 +16,8 @@ export interface IChapterSplitDialogView {
   readonly open: boolean;
   /** The question, or what will happen when there is no choice. */
   readonly heading: string;
+  /** Which video this question is about. */
+  readonly videoUrl: string | undefined;
   /** The video's title. */
   readonly title: string;
   readonly description: string;

@@ -64,6 +64,7 @@ describe('ChapterSplitDialog', () => {
   it('never sends a chapter the library already holds', async () => {
     ask({ owned: [1] });
     expect(screen.queryByRole('checkbox', { name: /Song 1/ })).toBeNull();
+    expect(screen.getByText('Song 1').closest('label')).toBeNull();
     await userEvent.click(screen.getByRole('button', { name: 'Deselect All' }));
     await userEvent.click(screen.getByRole('button', { name: 'Select All' }));
     await userEvent.click(screen.getByRole('button', { name: 'Save 2 songs' }));
@@ -75,6 +76,22 @@ describe('ChapterSplitDialog', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Deselect All' }));
     ask({ input: { ...input, title: 'Another mix' } });
     expect(screen.getByRole('button', { name: 'Save 3 songs' })).toBeEnabled();
+  });
+
+  it('takes the focus for the next question, so Enter pressed twice answers one', async () => {
+    ask();
+    const next = { input: { ...input, url: 'https://youtu.be/b', title: 'B' }, owned: [] };
+    useChapterSplitStore.setState({
+      waiting: [{ ...next, chapters: [chapter(1), chapter(2)], canSplit: true }],
+    });
+    screen.getByRole('button', { name: 'Save as one file' }).focus();
+    await userEvent.keyboard('{Enter}{Enter}');
+
+    expect(await screen.findByText('B')).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+    expect(enqueueDownload).toHaveBeenCalledExactlyOnceWith(input);
+    expect(useChapterSplitStore.getState().open).toBe(true);
   });
 
   it('offers one file only when songs cannot be cut', () => {

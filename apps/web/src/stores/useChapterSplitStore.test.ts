@@ -120,18 +120,28 @@ describe('useChapterSplitStore', () => {
     expect(store().prompt).not.toBeNull();
   });
 
-  it('asks about a second video once the first one is answered', async () => {
+  it('asks about the next video a moment after an answer, so a double click cannot reach it', async () => {
+    vi.useFakeTimers();
     await store().startDownload(mix('a'), HOUR);
     await store().startDownload(mix('b'), HOUR);
-    expect(store().prompt?.input.title).toBe('a');
 
     store().answer();
-    expect(store()).toMatchObject({ open: true, waiting: [] });
-    expect(store().prompt?.input.title).toBe('b');
+    store().answer();
+    // Found in between: it comes after the one that already waits.
+    await store().startDownload(mix('c'), HOUR);
+    expect(store()).toMatchObject({ open: false, prompt: { input: mix('a') } });
 
+    vi.runAllTimers();
+    expect(store()).toMatchObject({ open: true, prompt: { input: mix('b') } });
     store().dismiss();
+    vi.runAllTimers();
+    expect(store()).toMatchObject({ open: true, prompt: { input: mix('c') }, waiting: [] });
+    store().dismiss();
+    vi.runAllTimers();
+
     expect(store().open).toBe(false);
     expect(enqueueDownload.mock.calls).toEqual([[mix('a')]]);
+    vi.useRealTimers();
   });
 
   it('says so when the queue refuses the download', async () => {

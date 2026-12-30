@@ -29,6 +29,7 @@ export function useChapterSplitDialog(): IChapterSplitDialogView {
     t,
     open,
     heading: t(prompt?.canSplit ? 'chapters.title' : 'chapters.oneFile'),
+    videoUrl: prompt?.input.url,
     title: prompt?.input.title ?? '',
     description: t(prompt?.canSplit ? 'chapters.description' : 'chapters.needsFfmpeg', {
       count: chapters.length,
