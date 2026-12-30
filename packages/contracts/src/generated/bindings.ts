@@ -1067,20 +1067,20 @@ export const commands = {
 	 *  `enrich::slot` records from v1.
 	 */
 	lyricsSaveCancel: () => __TAURI_INVOKE<null>("lyrics_save_cancel"),
-	/**  `lyrics:repair-get` — one track's repair and its search prefill. */
+	/**  `lyrics:repair-get`: one track's repair and its search prefill. */
 	lyricsRepairGet: (trackId: string) => __TAURI_INVOKE<LyricsRepair>("lyrics_repair_get", { trackId }),
 	/**
-	 *  `lyrics:repair-search` — candidates for a title and artist the user typed.
+	 *  `lyrics:repair-search`: candidates for a title and artist the user typed.
 	 * 
 	 *  The song's tags are not involved: the two strings are the whole query.
 	 */
 	lyricsRepairSearch: (title: string, artist: string) => __TAURI_INVOKE<LyricsCandidate[]>("lyrics_repair_search", { title, artist }),
 	/**
-	 *  `lyrics:repair-set-content` — pick a result, declare the song lyric-less, or
+	 *  `lyrics:repair-set-content`: pick a result, declare the song lyric-less, or
 	 *  go back to automatic. Each resets the offset.
 	 */
 	lyricsRepairSetContent: (trackId: string, choice: LyricsChoice, syncedLrc: string | null, plain: string | null) => __TAURI_INVOKE<null>("lyrics_repair_set_content", { trackId, choice, syncedLrc, plain }),
-	/**  `lyrics:repair-set-offset` — shift this track's timed lines. */
+	/**  `lyrics:repair-set-offset`: shift this track's timed lines. */
 	lyricsRepairSetOffset: (trackId: string, offsetMs: number) => __TAURI_INVOKE<null>("lyrics_repair_set_offset", { trackId, offsetMs }),
 	/**
 	 *  `media:playback-state` — show this track on every OS surface.

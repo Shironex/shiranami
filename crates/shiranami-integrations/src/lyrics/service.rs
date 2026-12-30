@@ -28,6 +28,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use futures::future::BoxFuture;
+
 use shiranami_core::models::lyrics::{LyricsCandidate, LyricsResult, LyricsSource};
 
 use crate::lyrics::cache::{InflightLookups, LyricsCache, cache_key};
@@ -103,6 +105,34 @@ pub struct LyricsRequest {
     pub duration_seconds: Option<f64>,
     /// The audio file, when the track is a local one.
     pub file_path: Option<PathBuf>,
+    /// The library row, when there is one: what a [`WriteGate`] is asked about.
+    pub track_id: Option<String>,
+}
+
+/// What [`WriteGate::may_write`] returns.
+pub type GateAnswer<'a> = BoxFuture<'a, bool>;
+
+/// Asked right before a lyric file is written for a library row, after the
+/// lookup: the user may have repaired the track while it ran.
+pub trait WriteGate: Send + Sync {
+    /// Whether an automatic lyric file may still be written for `track_id`.
+    fn may_write<'a>(&'a self, track_id: &'a str) -> GateAnswer<'a>;
+}
+
+/// The gate for a caller with nothing to protect.
+pub struct AllowAll;
+
+impl WriteGate for AllowAll {
+    fn may_write<'a>(&'a self, _track_id: &'a str) -> GateAnswer<'a> {
+        Box::pin(std::future::ready(true))
+    }
+}
+
+async fn is_vetoed(request: &LyricsRequest, gate: &dyn WriteGate) -> bool {
+    match request.track_id.as_deref() {
+        Some(track_id) => !gate.may_write(track_id).await,
+        None => false,
+    }
 }
 
 /// Resolves lyrics across the three sources.
@@ -134,6 +164,19 @@ impl LyricsService {
     /// is `Ok` with an empty result, not an error — the caller must be able to
     /// tell "no lyrics exist" from "we could not find out".
     pub async fn fetch(&self, request: &LyricsRequest) -> Result<LyricsResult> {
+        self.fetch_gated(request, &AllowAll).await
+    }
+
+    /// [`Self::fetch`], with `gate` able to veto the write-back.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::fetch`].
+    pub async fn fetch_gated(
+        &self,
+        request: &LyricsRequest,
+        gate: &dyn WriteGate,
+    ) -> Result<LyricsResult> {
         let (local, embedded) = match self.read_file_sources(request).await {
             FileSources::Winner(result) => return Ok(result),
             FileSources::Candidates { local, embedded } => (local, embedded),
@@ -162,7 +205,7 @@ impl LyricsService {
         // Gated on the *parsed* view, not on the raw document being non-empty:
         // see [`synced_document_of`].
         if let Some(lrc) = found.as_ref().and_then(synced_document_of) {
-            self.save_sidecar(request, lrc).await;
+            self.save_sidecar(request, lrc, gate).await;
         }
 
         let network = found.map(|found| found.result);
@@ -230,6 +273,15 @@ impl LyricsService {
     /// `lyrics.preferSyncedFromLrclib` off, this is the one path that reaches
     /// the directory while the user holds a plain-text lyric of their own.
     pub async fn save_lyrics(&self, request: &LyricsRequest) -> SaveOutcome {
+        self.save_lyrics_gated(request, &AllowAll).await
+    }
+
+    /// [`Self::save_lyrics`], with `gate` able to veto the write.
+    pub async fn save_lyrics_gated(
+        &self,
+        request: &LyricsRequest,
+        gate: &dyn WriteGate,
+    ) -> SaveOutcome {
         let Some(path) = request.file_path.as_deref() else {
             return SaveOutcome::Skipped(SidecarSkip::NoDestination);
         };
@@ -261,6 +313,10 @@ impl LyricsService {
             return SaveOutcome::Skipped(SidecarSkip::NotSynced);
         };
 
+        if is_vetoed(request, gate).await {
+            return SaveOutcome::Skipped(SidecarSkip::ChosenByUser);
+        }
+
         match save_synced_sidecar(path, lrc, guard).await {
             SidecarOutcome::Written(path) => SaveOutcome::Saved(path),
             SidecarOutcome::Skipped(reason) => SaveOutcome::Skipped(reason),
@@ -274,12 +330,12 @@ impl LyricsService {
     /// pool, and detaching it would let a fetch resolve while its sidecar is
     /// still in flight — which is exactly the window in which a shutdown loses
     /// the file the feature exists to keep.
-    async fn save_sidecar(&self, request: &LyricsRequest, lrc: &str) {
+    async fn save_sidecar(&self, request: &LyricsRequest, lrc: &str, gate: &dyn WriteGate) {
         let Some(path) = request.file_path.as_deref() else {
             return;
         };
 
-        if self.write_refusal(path).is_some() {
+        if self.write_refusal(path).is_some() || is_vetoed(request, gate).await {
             return;
         }
 

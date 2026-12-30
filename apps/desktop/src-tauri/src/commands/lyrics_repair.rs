@@ -1,4 +1,4 @@
-//! `lyrics:repair-*` — the user's corrections to one track's lyrics.
+//! `lyrics:repair-*`: the user's corrections to one track's lyrics.
 //!
 //! What a repair means to a fetch is in [`super::lyrics::lyrics_fetch`]; this
 //! module reads and writes the rows and runs the manual search. Nothing here
@@ -13,7 +13,9 @@ use std::collections::HashSet;
 use shiranami_core::UNKNOWN_ARTIST;
 use shiranami_core::models::lyrics::{LyricsCandidate, LyricsChoice, LyricsRepair, LyricsResult};
 use shiranami_db::repo::{lyrics_repairs, tracks};
-use shiranami_integrations::lyrics::{LYRICS_TEXT_MAX_BYTES, parse_lrc, picked_result};
+use shiranami_integrations::lyrics::{
+    GateAnswer, LYRICS_TEXT_MAX_BYTES, WriteGate, parse_lrc, picked_result,
+};
 use shiranami_metadata::lookup::{clean_title_for_search, split_artist_and_title};
 use tauri::State;
 
@@ -42,7 +44,7 @@ pub const LYRICS_OFFSET_LIMIT_MS: i32 = 600_000;
 /// The longest title or artist a search accepts, in characters.
 const SEARCH_FIELD_MAX_CHARS: usize = 200;
 
-/// `lyrics:repair-get` — one track's repair and its search prefill.
+/// `lyrics:repair-get`: one track's repair and its search prefill.
 #[tauri::command]
 #[specta::specta]
 pub async fn lyrics_repair_get(
@@ -70,7 +72,7 @@ pub async fn lyrics_repair_get(
     })
 }
 
-/// `lyrics:repair-search` — candidates for a title and artist the user typed.
+/// `lyrics:repair-search`: candidates for a title and artist the user typed.
 ///
 /// The song's tags are not involved: the two strings are the whole query.
 #[tauri::command]
@@ -97,7 +99,7 @@ pub async fn lyrics_repair_search(
         .wire()
 }
 
-/// `lyrics:repair-set-content` — pick a result, declare the song lyric-less, or
+/// `lyrics:repair-set-content`: pick a result, declare the song lyric-less, or
 /// go back to automatic. Each resets the offset.
 #[tauri::command]
 #[specta::specta]
@@ -122,7 +124,7 @@ pub async fn lyrics_repair_set_content(
     .wire()
 }
 
-/// `lyrics:repair-set-offset` — shift this track's timed lines.
+/// `lyrics:repair-set-offset`: shift this track's timed lines.
 #[tauri::command]
 #[specta::specta]
 pub async fn lyrics_repair_set_offset(
@@ -163,6 +165,17 @@ pub(super) async fn chosen_track_ids(state: &AppState) -> CommandResult<HashSet<
     lyrics_repairs::chosen_track_ids(&mut *state.conn().await?)
         .await
         .wire()
+}
+
+/// Vetoes the write-back of a track repaired since its lookup began.
+pub(super) struct RepairGate<'a>(pub(super) &'a AppState);
+
+impl WriteGate for RepairGate<'_> {
+    fn may_write<'a>(&'a self, track_id: &'a str) -> GateAnswer<'a> {
+        // An unreadable row counts as repaired: a skipped file can be written
+        // later, a wrong one stays on disk.
+        Box::pin(async move { matches!(repaired_result(self.0, track_id).await, Ok(None)) })
+    }
 }
 
 fn clamp_offset(offset_ms: i64) -> i32 {
@@ -208,6 +221,10 @@ fn validate_content(
 
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "tests/lyrics_repair.rs"]
+mod command_tests;
 
 #[cfg(test)]
 mod tests {

@@ -35,12 +35,15 @@ pub mod service;
 pub mod writeback;
 
 pub use batch::{
-    LyricsBatchProgress, LyricsBatchStatus, LyricsBatchSummary, LyricsBatchTrack,
+    LyricsBatchProgress, LyricsBatchStatus, LyricsBatchSummary, LyricsBatchTrack, ProgressFn,
     save_lyrics_for_tracks,
 };
 pub use error::{LookupFailure, LyricsError, Result};
 pub use lrclib::{LYRICS_TEXT_MAX_BYTES, LrclibClient, LrclibLyrics, LrclibOutcome, LrclibQuery};
 pub use parse::{has_plain_lyrics, has_synced_lyrics, parse_lrc};
 pub use query::build_search_queries;
-pub use service::{LyricsPolicy, LyricsRequest, LyricsService, SaveOutcome, picked_result};
+pub use service::{
+    AllowAll, GateAnswer, LyricsPolicy, LyricsRequest, LyricsService, SaveOutcome, WriteGate,
+    picked_result,
+};
 pub use writeback::{SidecarOutcome, SidecarSkip};
