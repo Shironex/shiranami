@@ -72,8 +72,12 @@ describe('useSpeedStore', () => {
     await restore({ speed: 0, reverb: 40 });
     expect(current()).toEqual({ speed: 0.7, reverb: 1 });
 
-    useSpeedStore.getState().applyPreset('normal');
     await restore({ speed: null });
+    expect(current()).toEqual({ speed: 1, reverb: 0 });
+  });
+
+  it.each(['', '0.8', false, true, [], [0.8], {}])('takes %j for no number at all', async junk => {
+    await restore({ speed: junk, reverb: junk });
     expect(current()).toEqual({ speed: 1, reverb: 0 });
   });
 });

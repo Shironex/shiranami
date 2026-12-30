@@ -1,5 +1,5 @@
-import { clamp01 } from '@shiranami/shared';
-import { acceptStoreHmr, clampNumber, createPersistedStore } from '@/lib/createPersistedStore';
+import { clamp, clamp01 } from '@shiranami/shared';
+import { acceptStoreHmr, createPersistedStore } from '@/lib/createPersistedStore';
 
 /**
  * Playback speed and reverb: the "slowed + reverb" and "sped up" sounds.
@@ -47,13 +47,17 @@ function toHundredths(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
+/** Finite numbers only: `Number()` would read '', false and [] as 0, true as 1. */
+function isNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
 function sanitizeSpeed(value: unknown): number {
-  return toHundredths(clampNumber(value, SPEED_MIN, SPEED_MAX, NORMAL_SPEED));
+  return isNumber(value) ? toHundredths(clamp(value, SPEED_MIN, SPEED_MAX)) : NORMAL_SPEED;
 }
 
 function sanitizeReverb(value: unknown): number {
-  const reverb = Number(value);
-  return Number.isFinite(reverb) ? toHundredths(clamp01(reverb)) : 0;
+  return isNumber(value) ? toHundredths(clamp01(value)) : 0;
 }
 
 /** The preset the current values match, or null for a mix of the user's own. */
@@ -80,8 +84,8 @@ export const useSpeedStore = createPersistedStore<SpeedState>(
       const raw = persisted as Partial<Record<keyof PersistedSpeedState, unknown>>;
       return {
         ...current,
-        speed: raw.speed == null ? current.speed : sanitizeSpeed(raw.speed),
-        reverb: raw.reverb == null ? current.reverb : sanitizeReverb(raw.reverb),
+        speed: sanitizeSpeed(raw.speed),
+        reverb: sanitizeReverb(raw.reverb),
       };
     },
   }
