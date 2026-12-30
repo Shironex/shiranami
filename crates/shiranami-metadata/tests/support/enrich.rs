@@ -13,6 +13,7 @@
 #[path = "test_server.rs"]
 pub(crate) mod test_server;
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
 use shiranami_core::{UNKNOWN_ALBUM, UNKNOWN_ARTIST};
@@ -92,6 +93,18 @@ pub(crate) async fn run_with_data_dir(
     cancel: &CancellationToken,
     data_dir: Option<&std::path::Path>,
 ) -> (Vec<EnrichTrackResult>, Arc<Recorder>, TestServer) {
+    run_trusting(replies, tracks, options, cancel, data_dir, HashSet::new()).await
+}
+
+/// [`run_with_data_dir`], with some tracks whose tags are already right.
+pub(crate) async fn run_trusting(
+    replies: Vec<Reply>,
+    tracks: &[EnrichTrackInput],
+    options: EnrichOptions,
+    cancel: &CancellationToken,
+    data_dir: Option<&std::path::Path>,
+    trusted: HashSet<String>,
+) -> (Vec<EnrichTrackResult>, Arc<Recorder>, TestServer) {
     let server = TestServer::start(replies).await;
     let client = HttpClient::new().expect("the shared client builds");
     let recorder = Arc::new(Recorder::default());
@@ -104,6 +117,7 @@ pub(crate) async fn run_with_data_dir(
         // The whole reason `itunes_endpoint` is a field: without it the batch
         // would reach the real iTunes API from a unit test.
         itunes_endpoint: &endpoint,
+        trusted,
     };
 
     let sink = Arc::clone(&recorder);

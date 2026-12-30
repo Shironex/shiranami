@@ -13,7 +13,7 @@ mod support;
 use shiranami_metadata::enrich::{EnrichMode, EnrichOptions, EnrichStatus};
 use shiranami_metadata::lookup::LookupSource;
 use shiranami_metadata::read_metadata;
-use support::{Reply, matching, run, run_with_data_dir, track};
+use support::{Reply, matching, run, run_trusting, run_with_data_dir, track};
 use tokio_util::sync::CancellationToken;
 
 #[tokio::test]
@@ -55,6 +55,39 @@ async fn an_apply_run_writes_the_tags_to_the_file() {
     assert_eq!(
         metadata.title, "sine",
         "enrichment must never write a title, because the title is also the search term"
+    );
+}
+
+#[tokio::test]
+async fn a_trusted_track_only_has_its_gaps_filled() {
+    let named = |index| {
+        let mut input = track(index, "Rain");
+        input.artist = "Right Artist".to_owned();
+        input.album = "Right Mix".to_owned();
+        input
+    };
+    let tracks = [named(1), named(2)];
+
+    let (results, _recorder, _server) = run_trusting(
+        vec![Reply::ok(&matching("Rain")), Reply::ok(&matching("Rain"))],
+        &tracks,
+        EnrichOptions {
+            mode: EnrichMode::Preview,
+            write_to_file: false,
+            only_missing: false,
+        },
+        &CancellationToken::new(),
+        None,
+        [tracks[0].id.clone()].into(),
+    )
+    .await;
+
+    let trusted = &results[0].updated_fields;
+    assert_eq!((&trusted.artist, &trusted.album), (&None, &None));
+    assert_eq!(trusted.genre.as_deref(), Some("Found Genre"));
+    assert_eq!(
+        results[1].updated_fields.artist.as_deref(),
+        Some("Found Artist")
     );
 }
 
