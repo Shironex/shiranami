@@ -74,6 +74,8 @@ export interface DownloadQueueItem {
   batchCreatePlaylist?: boolean;
   /** The chapters being saved as separate songs. Absent for one file. */
   chapters?: DownloadChapter[] | null;
+  /** How many of its songs an import left out of the library. */
+  unimported?: number | null;
   /** Timestamps (ms epoch) for ordering + clear-completed. */
   enqueuedAt: number;
   startedAt?: number;

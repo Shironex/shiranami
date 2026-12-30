@@ -47,51 +47,60 @@ fn a_split_needs_real_chapters_and_no_batch() {
     }
 }
 
-/// What makes the songs show as owned the next time the mix is looked at.
+/// One song that could not be imported must not cost the others their record,
+/// and is worth a retry only while its file is still there.
 #[tokio::test]
-async fn importing_a_split_records_which_mix_its_songs_came_from() {
+async fn every_imported_song_is_recorded_and_only_the_missing_ones_are_waited_for() {
     let dir = tempfile::tempdir().expect("a temp dir");
     let state = crate::state::tests::state_over(dir.path()).await;
-    {
-        let mut conn = state.conn().await.expect("acquire");
-        shiranami_db::repo::tracks::add(
-            &mut conn,
-            &shiranami_core::models::TrackCreateInput {
-                file_path: "/music/Mix/01.mp3".to_owned(),
-                title: "Song 1".to_owned(),
-                ..shiranami_core::models::TrackCreateInput::default()
-            },
-        )
-        .await
-        .expect("a track is inserted");
-    }
-
     let harness = harness(dir.path());
     let id = harness
         .queue
         .enqueue(EnqueueDownloadInput {
             youtube_id: Some("abcdefghijk".to_owned()),
-            chapters: Some(vec![chapter(1)]),
+            chapters: Some((1..=3).map(chapter).collect()),
             ..input("https://youtu.be/abcdefghijk")
         })
         .await;
     let mut snapshot = harness.queue.snapshot();
-    if let Some(songs) = &mut snapshot.items[0].chapters {
-        songs[0].file_path = Some("/music/Mix/01.mp3".to_owned());
-    }
     harness.queue.cancel_all().await;
 
-    record_songs(&state, &snapshot, &["another".to_owned()]).await;
-    let mut conn = state.conn().await.expect("acquire");
-    let owned = chapter_tracks::owned(&mut conn, "abcdefghijk").await;
-    assert!(owned.expect("read").is_empty(), "only the named rows");
-    drop(conn);
+    // The first is in the library, the second only on disk, the third deleted.
+    let path = |index: u32| {
+        dir.path()
+            .join(format!("{index}.mp3"))
+            .to_string_lossy()
+            .into_owned()
+    };
+    for song in snapshot.items[0].chapters.iter_mut().flatten() {
+        song.file_path = Some(path(song.index));
+    }
+    std::fs::write(path(2), "").expect("write");
+    let import = async |index: u32| {
+        let mut conn = state.conn().await.expect("acquire");
+        let input = shiranami_core::models::TrackCreateInput {
+            file_path: path(index),
+            title: format!("Song {index}"),
+            ..shiranami_core::models::TrackCreateInput::default()
+        };
+        tracks::add(&mut conn, &input).await.expect("inserted");
+    };
+    let recorded = async || {
+        let mut conn = state.conn().await.expect("acquire");
+        let owned = chapter_tracks::owned(&mut conn, "abcdefghijk").await;
+        let parts = owned.expect("read").into_iter();
+        parts.map(|part| part.start_ms).collect::<Vec<_>>()
+    };
+    import(1).await;
 
-    record_songs(&state, &snapshot, &[id]).await;
-    let mut conn = state.conn().await.expect("acquire");
-    let owned = chapter_tracks::owned(&mut conn, "abcdefghijk")
-        .await
-        .expect("read");
-    assert_eq!(owned.len(), 1);
-    assert_eq!((owned[0].start_ms, owned[0].end_ms), (1_000, 2_000));
+    let other = settle_songs(&state, &snapshot, &["another".to_owned()]).await;
+    assert!(other.is_empty() && recorded().await.is_empty());
+
+    let ids = [id.clone()];
+    assert_eq!(settle_songs(&state, &snapshot, &ids).await, [(id, 1)]);
+    assert_eq!(recorded().await, [1_000]);
+
+    import(2).await;
+    assert!(settle_songs(&state, &snapshot, &ids).await.is_empty());
+    assert_eq!(recorded().await, [1_000, 2_000]);
 }

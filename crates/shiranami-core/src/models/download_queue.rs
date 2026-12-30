@@ -112,6 +112,10 @@ pub struct DownloadQueueItem {
     /// stays empty.
     #[specta(optional)]
     pub chapters: Option<Vec<DownloadChapter>>,
+    /// How many of its songs could not be added to the library. Absent when
+    /// none are missing, or before the import was tried. Never persisted.
+    #[specta(optional)]
+    pub unimported: Option<u32>,
     /// Enqueue time, epoch milliseconds. Orders the queue.
     #[specta(type = Number)]
     pub enqueued_at: i64,

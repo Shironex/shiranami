@@ -194,3 +194,75 @@ async fn closing_the_app_stops_a_split_and_keeps_its_row_for_the_next_start() {
     assert_eq!(calls.upserted.len(), 1);
     assert!(calls.removed.is_empty(), "a cancel would have dropped it");
 }
+
+/// Its row is the only record of which songs still have to be imported.
+#[test]
+fn a_split_with_songs_left_to_import_stays_until_the_user_gives_up_on_it() {
+    let finished = || {
+        let mut state = QueueState::new();
+        state.enqueue(split(), "a".to_owned(), 1);
+        state.finish_split("a", chapters(), 2);
+        state
+    };
+    let forgets = |effects: &[Effect]| {
+        effects.contains(&Effect::Forget("a".to_owned()))
+            || effects.contains(&Effect::ForgetMany(vec!["a".to_owned()]))
+    };
+
+    let mut state = finished();
+    assert!(!forgets(&state.clear_completed()), "the import is running");
+    state.mark_unimported("a", 1);
+    assert!(!forgets(&state.clear_completed()));
+    assert_eq!(state.get("a").and_then(|item| item.unimported), Some(1));
+    assert!(forgets(&state.cancel("a", 3)));
+    assert!(state.get("a").is_none());
+
+    let mut state = finished();
+    assert!(forgets(&state.mark_imported(&["a".to_owned()])));
+    assert!(state.mark_unimported("a", 1).is_empty(), "too late");
+    assert!(state.cancel("a", 3).is_empty(), "it is only a finished row");
+    assert!(forgets(&state.clear_completed()));
+    assert!(state.get("a").is_none());
+
+    let mut row = seed_item("a", URL, DownloadQueueStatus::Done, 1);
+    row.chapters = Some(chapters());
+    let mut restarted = QueueState::new();
+    restarted.hydrate(vec![row], false);
+    assert!(!forgets(&restarted.clear_completed()));
+}
+
+/// Importing a file that is gone would add a track that cannot be played, and
+/// would try again at every start.
+#[tokio::test]
+async fn a_restart_does_not_bring_back_songs_that_were_deleted() {
+    let temp = tempfile::tempdir().expect("a temporary directory");
+    let songs_in = |folder: &str| {
+        let mut songs = chapters();
+        for song in &mut songs {
+            let path = temp.path().join(folder).join(format!("{}.mp3", song.index));
+            song.file_path = Some(path.to_string_lossy().into_owned());
+        }
+        songs
+    };
+    std::fs::create_dir(temp.path().join("some")).expect("create");
+    std::fs::write(temp.path().join("some/2.mp3"), "").expect("write");
+
+    let rows = ["some", "none", "unplugged/disk"].map(|id| {
+        let mut row = seed_item(id, URL, DownloadQueueStatus::Done, 1);
+        row.chapters = Some(songs_in(id));
+        row
+    });
+    let persistence = Arc::new(FakePersistence::new(rows.to_vec(), false));
+    let queue = queue(
+        Arc::clone(&persistence),
+        Arc::new(ControllableRunner::default()),
+        Arc::new(RecordingSink::default()),
+    );
+    queue.hydrate_and_resume().await;
+
+    let items = queue.snapshot().items;
+    assert_eq!(items.len(), 1);
+    let left = items[0].chapters.iter().flatten().map(|song| song.index);
+    assert_eq!(left.collect::<Vec<_>>(), [2]);
+    assert_eq!(persistence.calls().removed, ["none"]);
+}

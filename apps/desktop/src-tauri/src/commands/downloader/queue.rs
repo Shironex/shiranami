@@ -40,8 +40,10 @@
 //! yet, which after a restart is a downloaded file nothing will ever add to the
 //! library.
 
-use shiranami_core::models::{DownloadChapter, DownloadQueueSnapshot, EnqueueDownloadInput};
-use shiranami_db::repo::chapter_tracks;
+use shiranami_core::models::{
+    DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot, EnqueueDownloadInput,
+};
+use shiranami_db::repo::{chapter_tracks, tracks};
 use shiranami_downloader::chapters::MOST_CHAPTERS;
 use shiranami_net::url_safety::is_http_url;
 use tauri::State;
@@ -138,6 +140,8 @@ pub async fn downloader_queue_resume(state: State<'_, AppState>) -> CommandResul
 }
 
 /// `downloader:queue-mark-imported` — drop rows the renderer has imported.
+///
+/// A split is only dropped once every song of it is in the library.
 #[tauri::command]
 #[specta::specta]
 pub async fn downloader_queue_mark_imported(
@@ -145,32 +149,77 @@ pub async fn downloader_queue_mark_imported(
     ids: Vec<String>,
 ) -> CommandResult<()> {
     let queue = queue(&state)?;
-    record_songs(&state, &queue.snapshot(), &ids).await;
-    queue.mark_imported(&ids).await;
+    let left_out = settle_songs(&state, &queue.snapshot(), &ids).await;
+    let done: Vec<String> = ids
+        .into_iter()
+        .filter(|id| !left_out.iter().any(|(unfinished, _)| unfinished == id))
+        .collect();
+    queue.mark_imported(&done).await;
+    queue.mark_unimported(&left_out).await;
     Ok(())
 }
 
-/// Remember which mix the imported songs of a split came from.
+/// Remember which mix the imported songs of these splits came from, and say
+/// which splits have songs left to import, and how many.
 ///
 /// Here because this is the one moment when the songs are in the library and
-/// the queue still knows their chapters. Failing only loses the "in your
-/// library" marks, so it must not keep finished rows in the queue.
-async fn record_songs(state: &AppState, snapshot: &DownloadQueueSnapshot, ids: &[String]) {
+/// the queue still knows their chapters. The library is asked, not the
+/// renderer, so one song that failed does not cost the others their record.
+async fn settle_songs(
+    state: &AppState,
+    snapshot: &DownloadQueueSnapshot,
+    ids: &[String],
+) -> Vec<(String, u32)> {
+    let mut left_out = Vec::new();
     for item in snapshot.items.iter().filter(|item| ids.contains(&item.id)) {
-        let (Some(songs), Some(youtube_id)) = (&item.chapters, &item.youtube_id) else {
+        let Some(songs) = &item.chapters else {
             continue;
         };
-        let recorded = async {
-            let mut conn = state.conn().await?;
-            chapter_tracks::record(&mut conn, youtube_id, songs)
-                .await
-                .wire()
+        let paths: Vec<String> = songs
+            .iter()
+            .filter_map(|song| song.file_path.clone())
+            .collect();
+        let missing = match missing_after_recording(state, item, songs, &paths).await {
+            Ok(missing) => missing,
+            Err(error) => {
+                tracing::warn!(%error.message, "could not see which songs of a mix were imported");
+                paths
+            }
+        };
+        let mut count = 0;
+        for path in missing {
+            // One that was deleted meanwhile is not worth waiting for.
+            count += u32::from(tokio::fs::try_exists(&path).await.unwrap_or(true));
         }
-        .await;
-        if let Err(error) = recorded {
-            tracing::warn!(%error.message, "could not record where the songs of a mix came from");
+        if count > 0 {
+            left_out.push((item.id.clone(), count));
         }
     }
+    left_out
+}
+
+/// Record the songs the library holds, and return the paths it does not.
+///
+/// Failing to record only loses the "in your library" marks, so it must not
+/// keep a finished row in the queue.
+async fn missing_after_recording(
+    state: &AppState,
+    item: &DownloadQueueItem,
+    songs: &[DownloadChapter],
+    paths: &[String],
+) -> CommandResult<Vec<String>> {
+    let mut conn = state.conn().await?;
+    if let Some(youtube_id) = &item.youtube_id
+        && let Err(error) = chapter_tracks::record(&mut conn, youtube_id, songs).await
+    {
+        tracing::warn!(%error, "could not record where the songs of a mix came from");
+    }
+    let held = tracks::exists_many(&mut conn, paths).await.wire()?;
+    Ok(paths
+        .iter()
+        .filter(|path| !held.contains(path))
+        .cloned()
+        .collect())
 }
 
 /// `downloader:queue-get` — the whole queue, for a renderer that just mounted.

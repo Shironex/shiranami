@@ -17,14 +17,14 @@
 //! this is where the swallowing belongs.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use shiranami_core::models::{
-    DownloadChapter, DownloadProgress, DownloadProgressStatus, DownloadQueueSnapshot,
-    EnqueueDownloadInput,
+    DownloadChapter, DownloadProgress, DownloadProgressStatus, DownloadQueueItem,
+    DownloadQueueSnapshot, DownloadQueueStatus, EnqueueDownloadInput,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -229,8 +229,51 @@ impl DownloadQueue {
             );
         }
 
+        let items = self.without_deleted_songs(items).await;
         let effects = lock(&self.state).hydrate(items, paused);
         self.apply(effects).await;
+    }
+
+    /// Leave out the songs of finished splits whose files are gone, and the
+    /// rows with none left.
+    ///
+    /// The user deleted them since. Importing one would add a track that cannot
+    /// be played. When the whole downloads folder is gone, a disk is probably
+    /// not plugged in, so the persisted row stays for another start.
+    async fn without_deleted_songs(&self, items: Vec<DownloadQueueItem>) -> Vec<DownloadQueueItem> {
+        let mut kept = Vec::with_capacity(items.len());
+        let mut deleted = Vec::new();
+        for mut item in items {
+            let Some(songs) = item
+                .chapters
+                .take_if(|_| item.status == DownloadQueueStatus::Done)
+            else {
+                kept.push(item);
+                continue;
+            };
+            let mut there = Vec::with_capacity(songs.len());
+            let mut disk_is_there = false;
+            for song in songs {
+                let path = PathBuf::from(song.file_path.as_deref().unwrap_or_default());
+                if is_there(&path).await {
+                    there.push(song);
+                } else if let Some(downloads) = path.parent().and_then(Path::parent) {
+                    disk_is_there |= is_there(downloads).await;
+                }
+            }
+            if !there.is_empty() {
+                item.chapters = Some(there);
+                kept.push(item);
+            } else if disk_is_there {
+                deleted.push(item.id);
+            }
+        }
+        if !deleted.is_empty()
+            && let Err(error) = self.persistence.remove_many(&deleted).await
+        {
+            tracing::warn!(%error, "could not forget splits whose songs were deleted");
+        }
+        kept
     }
 
     /// Add one download and start it if a slot is free.
@@ -288,6 +331,14 @@ impl DownloadQueue {
     pub async fn mark_imported(self: &Arc<Self>, ids: &[String]) {
         let effects = lock(&self.state).mark_imported(ids);
         self.apply(effects).await;
+    }
+
+    /// Keep the rows of these splits, whose import left out that many songs.
+    pub async fn mark_unimported(self: &Arc<Self>, left_out: &[(String, u32)]) {
+        for (id, count) in left_out {
+            let effects = lock(&self.state).mark_unimported(id, *count);
+            self.apply(effects).await;
+        }
     }
 
     /// Re-queue one failed item.
@@ -502,6 +553,11 @@ impl DownloadProgressSink for QueueObserver {
             }
         }
     }
+}
+
+/// Whether something is at `path`. Not knowing counts as yes.
+async fn is_there(path: &Path) -> bool {
+    tokio::fs::try_exists(path).await.unwrap_or(true)
 }
 
 /// Now, in epoch milliseconds — the unit every timestamp on the wire uses.

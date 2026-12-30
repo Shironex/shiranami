@@ -80,6 +80,7 @@ pub(crate) fn seed(id: &str, url: &str, status: DownloadQueueStatus, at: i64) ->
         batch_source_title: None,
         batch_create_playlist: None,
         chapters: None,
+        unimported: None,
         enqueued_at: at,
         started_at: None,
         finished_at: None,

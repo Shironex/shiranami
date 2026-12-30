@@ -968,7 +968,11 @@ export const commands = {
 	downloaderQueuePause: () => __TAURI_INVOKE<null>("downloader_queue_pause"),
 	/**  `downloader:queue-resume` — start promoting again. */
 	downloaderQueueResume: () => __TAURI_INVOKE<null>("downloader_queue_resume"),
-	/**  `downloader:queue-mark-imported` — drop rows the renderer has imported. */
+	/**
+	 *  `downloader:queue-mark-imported` — drop rows the renderer has imported.
+	 * 
+	 *  A split is only dropped once every song of it is in the library.
+	 */
 	downloaderQueueMarkImported: (ids: string[]) => __TAURI_INVOKE<null>("downloader_queue_mark_imported", { ids }),
 	/**  `downloader:queue-get` — the whole queue, for a renderer that just mounted. */
 	downloaderQueueGet: () => __TAURI_INVOKE<DownloadQueueSnapshot>("downloader_queue_get"),
@@ -2246,6 +2250,11 @@ export type DownloadQueueItem = {
 	 *  stays empty.
 	 */
 	chapters?: DownloadChapter[] | null,
+	/**
+	 *  How many of its songs could not be added to the library. Absent when
+	 *  none are missing, or before the import was tried. Never persisted.
+	 */
+	unimported?: number | null,
 	/**  Enqueue time, epoch milliseconds. Orders the queue. */
 	enqueuedAt: number,
 	/**  Start time, epoch milliseconds. */

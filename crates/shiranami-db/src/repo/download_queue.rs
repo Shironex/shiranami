@@ -292,6 +292,7 @@ impl From<QueueRow> for DownloadQueueItem {
             batch_index: row.batch_index,
             batch_source_title: row.batch_source_title,
             batch_create_playlist: row.batch_create_playlist,
+            unimported: None,
             enqueued_at: row.enqueued_at,
             started_at: row.started_at,
             finished_at: row.finished_at,
