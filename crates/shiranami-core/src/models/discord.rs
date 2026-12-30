@@ -271,6 +271,14 @@ pub struct DiscordMusicPresenceActivity {
     /// Current playhead position in seconds.
     #[specta(type = Number)]
     pub current_time: f64,
+    /// Song seconds played per real second. Absent means normal speed.
+    #[serde(default = "normal_rate")]
+    #[specta(type = Number)]
+    pub playback_rate: f64,
+}
+
+fn normal_rate() -> f64 {
+    1.0
 }
 
 #[cfg(test)]

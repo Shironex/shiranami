@@ -256,7 +256,9 @@ export interface MediaPlaybackState {
   artist: string;
   album: string;
   duration: number;
+  /** Playhead in song time. It advances `playbackRate` seconds per second. */
   currentTime: number;
+  playbackRate: number;
   albumArt: string | null;
 }
 

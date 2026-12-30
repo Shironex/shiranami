@@ -161,6 +161,7 @@ pub(crate) fn playing() -> DiscordMusicPresenceActivity {
         album: "THE BOOK 3".to_owned(),
         duration: 222.0,
         current_time: 60.0,
+        playback_rate: 1.0,
     }
 }
 

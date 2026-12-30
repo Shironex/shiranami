@@ -1825,6 +1825,8 @@ export type DiscordMusicPresenceActivity = {
 	duration: number,
 	/**  Current playhead position in seconds. */
 	currentTime: number,
+	/**  Song seconds played per real second. Absent means normal speed. */
+	playbackRate?: number,
 };
 
 /**
@@ -2978,6 +2980,13 @@ export type NowPlaying = {
 	duration: number,
 	/**  Playhead position in seconds. */
 	currentTime: number,
+	/**
+	 *  Song seconds played per real second. Absent means normal speed.
+	 * 
+	 *  Nothing on the OS surfaces reads it (see [`crate::os`]); Discord's
+	 *  countdown does.
+	 */
+	playbackRate?: number,
 	/**  Cover URL, or `None` when the track carries no art. */
 	albumArt: string | null,
 };

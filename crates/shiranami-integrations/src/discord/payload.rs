@@ -177,7 +177,15 @@ fn end_timestamp(
         return None;
     }
 
-    let remaining_ms = ((activity.duration - activity.current_time) * 1_000.0).max(0.0);
+    // Discord counts down in real time and has no notion of speed, so the song
+    // time left is converted. Sending it raw would make the countdown jump at
+    // every refresh of a slowed track.
+    let rate = if activity.playback_rate.is_finite() && activity.playback_rate > 0.0 {
+        activity.playback_rate
+    } else {
+        1.0
+    };
+    let remaining_ms = ((activity.duration - activity.current_time) * 1_000.0 / rate).max(0.0);
     Some(now_ms.saturating_add(remaining_ms.round() as i64))
 }
 
