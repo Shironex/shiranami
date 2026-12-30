@@ -1,17 +1,23 @@
 import {
+  COMPANION_BPM_MAX,
+  COMPANION_BPM_MIN,
   COMPANION_CAMEO_MS,
   COMPANION_GREETING_MS,
   COMPANION_LEVELUP_MS,
   COMPANION_RIPPLE_MS,
   COMPANION_SETTLE_MS,
   COMPANION_WAKE_MS,
+  foldCompanionBpm,
   isLongCompanionAbsence,
   type CompanionEvent,
   type ICompanionInputs,
   type ICompanionMachineState,
 } from '@/lib/companionMachine';
 import { getCompanionApi } from '@/lib/companionBackend';
+import { clampNumber } from '@/lib/createPersistedStore';
+import { getEffectiveSpeed } from '@/lib/playbackSpeed';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 import { useViewStore } from '@/stores/useViewStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useLyricsAppearanceStore } from '@/stores/useLyricsAppearanceStore';
@@ -66,6 +72,17 @@ export function computeCompanionInputs(snapshot: ICompanionInputsSnapshot): ICom
   };
 }
 
+/**
+ * The tempo as heard: a slowed song hums, a sped up one grooves. Folded before
+ * the speed is applied and held inside the band after it, because folding the
+ * result would turn a slow song slowed further into a fast one.
+ */
+function heardBpm(bpm: number | null | undefined): number | null {
+  const folded = foldCompanionBpm(bpm);
+  if (folded === null) return null;
+  return clampNumber(folded * getEffectiveSpeed(), COMPANION_BPM_MIN, COMPANION_BPM_MAX, folded);
+}
+
 function readCompanionInputs(): ICompanionInputs {
   const playback = usePlaybackStore.getState();
   const view = useViewStore.getState();
@@ -74,7 +91,7 @@ function readCompanionInputs(): ICompanionInputs {
     enabled: useInterfaceStore.getState().companion,
     playing: playback.isPlaying,
     trackId: track?.id ?? null,
-    bpm: track?.bpm ?? null,
+    bpm: heardBpm(track?.bpm),
     loudnessLufs: track?.loudnessLufs ?? null,
     lyricsPresentation: useLyricsAppearanceStore.getState().lyricsPresentation,
     rightPanel: view.rightPanel,
@@ -192,6 +209,7 @@ export function ensureCompanionDriver(): void {
 
   unsubscribers = [
     usePlaybackStore.subscribe(pushInputs),
+    useSpeedStore.subscribe(pushInputs),
     useViewStore.subscribe(pushInputs),
     useUIStore.subscribe(pushInputs),
     useLyricsAppearanceStore.subscribe(pushInputs),

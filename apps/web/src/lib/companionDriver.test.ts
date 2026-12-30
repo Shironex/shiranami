@@ -7,6 +7,7 @@ import {
 } from './companionDriver';
 import { COMPANION_CAMEO_MS, COMPANION_SETTLE_MS, createCompanionState } from './companionMachine';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 import { useInterfaceStore } from '@/stores/useInterfaceStore';
 import { useCompanionRuntimeStore } from '@/stores/useCompanionRuntimeStore';
 import { useSleepTimerStore } from '@/stores/useSleepTimerStore';
@@ -82,6 +83,7 @@ describe('ensureCompanionDriver', () => {
     vi.useRealTimers();
     usePlaybackStore.setState({ currentTrack: null, isPlaying: false });
     useInterfaceStore.setState({ companion: true });
+    useSpeedStore.getState().applyPreset('normal');
     useSleepTimerStore.setState({ windDown: false });
     useRecapStore.setState({ cardVisible: false });
   });
@@ -107,6 +109,21 @@ describe('ensureCompanionDriver', () => {
     expect(useCompanionRuntimeStore.getState().machine.overlay).toBe('ripple');
     vi.advanceTimersByTime(2000);
     expect(useCompanionRuntimeStore.getState().machine.overlay).toBeNull();
+  });
+
+  it('reacts to the tempo as heard, not as stored', () => {
+    const mode = () => useCompanionRuntimeStore.getState().machine.mode;
+    ensureCompanionDriver();
+    // 84 BPM and quiet: slowed to 59 it must stay a hum, not fold up to 118.
+    usePlaybackStore.setState({
+      currentTrack: { ...track('a'), loudnessLufs: -20 },
+      isPlaying: true,
+    });
+    expect(mode()).toBe('humming');
+    useSpeedStore.getState().setSpeed(0.7);
+    expect(mode()).toBe('humming');
+    useSpeedStore.getState().setSpeed(1.3);
+    expect(mode()).toBe('listening');
   });
 
   it('honors the master toggle immediately', () => {

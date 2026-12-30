@@ -2,6 +2,8 @@ import { createRef } from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
+import type { Track } from '@/stores/types';
 import {
   LYRICS_ANIMATION_DEFAULT,
   useLyricsAppearanceStore,
@@ -89,7 +91,13 @@ describe('LyricLineButton', () => {
 describe('LyricLineButton karaoke animation', () => {
   afterEach(() => {
     useLyricsAppearanceStore.setState({ lyricsAnimation: LYRICS_ANIMATION_DEFAULT });
-    usePlaybackStore.setState({ isPlaying: false, currentTime: 0, _seekTarget: null });
+    usePlaybackStore.setState({
+      isPlaying: false,
+      currentTime: 0,
+      _seekTarget: null,
+      currentTrack: null,
+    });
+    useSpeedStore.getState().applyPreset('normal');
   });
 
   // 'A quiet morning hum' at 4s over 8s: 16 word chars, half a second each.
@@ -117,6 +125,25 @@ describe('LyricLineButton karaoke animation', () => {
     expect(words[1].style.animationDelay).toBe('-1.5s');
     expect(words[3].style.animationDelay).toBe('4.5s');
     expect(words[1].style.animationDuration).toBe('2.5s');
+  });
+
+  it('sweeps the words in real time while the song runs slower or faster', () => {
+    usePlaybackStore.setState({ currentTrack: { filePath: '/music/a.mp3' } as Track });
+    useSpeedStore.getState().setSpeed(0.8);
+    const words = renderActive(6);
+
+    // 4.5 s of song away, and 2.5 s of song long, both at 0.8x.
+    expect(words[3].style.animationDelay).toBe('5.625s');
+    expect(words[1].style.animationDuration).toBe('3.125s');
+
+    // A change inside the line re-measures from the position it happened at.
+    act(() => {
+      useSpeedStore.getState().setSpeed(1.25);
+      usePlaybackStore.setState({ currentTime: 8.5 });
+    });
+    const restarted = document.querySelectorAll<HTMLSpanElement>('.lyric-word');
+    expect(restarted[0]).not.toBe(words[0]);
+    expect(restarted[3].style.animationDelay).toBe('1.6s');
   });
 
   it('pauses the animation while playback is paused', () => {

@@ -63,15 +63,18 @@ function calm(seconds: number): number {
 /**
  * Derive the breathing periods for a stored BPM, or `null` when the value is
  * absent or implausible (the caller then publishes nothing and every surface
- * keeps its fixed period).
+ * keeps its fixed period). `speed` is the playback rate the song is heard at.
  *
  * Anchors: the bloom swells once a bar (two or four bars for fast tracks),
  * the mascot float folds around its original 6s, the pulse around its 3s.
  */
-export function breathingPeriods(bpm: number | null | undefined): IBreathingPeriods | null {
+export function breathingPeriods(
+  bpm: number | null | undefined,
+  speed = 1
+): IBreathingPeriods | null {
   if (bpm == null || !Number.isFinite(bpm)) return null;
   if (bpm < BPM_MIN || bpm > BPM_MAX) return null;
-  const beat = 60 / bpm;
+  const beat = 60 / (bpm * speed);
   const bar = beat * BEATS_PER_BAR;
   return {
     beat: calm(beat),
