@@ -19,8 +19,11 @@ import {
   applyEqPreset,
   setEqEnabled,
   setPreampDb,
+  setReverbAmount,
 } from '@/lib/audioAnalyser';
 import { useEqStore } from '@/stores/useEqStore';
+import { NORMAL_SPEED, useSpeedStore } from '@/stores/useSpeedStore';
+import { followsSpeed, setDeckSpeed } from '@/lib/playbackSpeed';
 import { computeLevelingGainDb, dbToLinear, type TrackLoudness } from '@/lib/loudness';
 import { queryClient } from '@/lib/queryClient';
 import { historyKeys } from '@/hooks/queries/useHistory';
@@ -46,6 +49,9 @@ const MIN_HISTORY_COMPLETION_RATIO = 0.5;
  * run on the audio clock, see `rampDeck`).
  */
 const TICK_INTERVAL_MS = 250;
+
+/** How long before the end of a track the next one is pre-buffered (real seconds). */
+const PRE_BUFFER_SECONDS = 30;
 
 /**
  * Wall-clock slack (seconds) allowed when crediting listening time, so timer
@@ -109,11 +115,30 @@ export function sampleRamp(
  * The media clock is what makes this honest while the window is hidden, where
  * ticks can be seconds apart: every second of audio actually played counts.
  * The wall-clock bound is what keeps a seek forward, or a suspend and resume,
- * from minting time. Exported for unit testing.
+ * from minting time.
+ *
+ * The unit is seconds of the song, not of the listener's evening: a track heard
+ * to the end at 1.3x is a complete play of its full length, so the completion
+ * ratio, history and scrobbles mean the same at every speed. The bound is
+ * therefore how much song `speed` can get through in the time that passed.
+ * Exported for unit testing.
  */
-export function creditedListeningSeconds(mediaDelta: number, wallDeltaSeconds: number): number {
+export function creditedListeningSeconds(
+  mediaDelta: number,
+  wallDeltaSeconds: number,
+  speed = NORMAL_SPEED
+): number {
   if (!(mediaDelta > 0) || !(wallDeltaSeconds > 0)) return 0;
-  return Math.min(mediaDelta, wallDeltaSeconds + SESSION_TICK_SLACK_SECONDS);
+  return Math.min(mediaDelta, wallDeltaSeconds * speed + SESSION_TICK_SLACK_SECONDS);
+}
+
+/**
+ * Real seconds until a deck reaches its end. Fades run on the wall clock while
+ * a deck runs at its own speed, so everything timed against the end of a track
+ * goes through here. NaN while the length is unknown.
+ */
+function realSecondsLeft(audio: HTMLAudioElement, speed: number): number {
+  return isFinite(audio.duration) ? (audio.duration - audio.currentTime) / speed : Number.NaN;
 }
 
 /**
@@ -231,6 +256,12 @@ export function useAudioEngine() {
     }
   }
 
+  // The speed each deck was last put on. A deck keeps its own because the two
+  // can differ in principle (streams stay at 1), and because time already
+  // played has to be settled at the old speed when the setting moves.
+  const deckSpeedRef = useRef<{ A: number; B: number }>({ A: NORMAL_SPEED, B: NORMAL_SPEED });
+  const deckFollowsSpeedRef = useRef<{ A: boolean; B: boolean }>({ A: false, B: false });
+
   // Crossfade state
   const crossfadeRef = useRef<{
     active: boolean;
@@ -291,6 +322,27 @@ export function useAudioEngine() {
   }
   function getIdleDeckId(): Deck {
     return activeDeckRef.current === 'A' ? 'B' : 'A';
+  }
+
+  /** Put a deck on the speed its track should play at. */
+  function applyDeckSpeed(deck: Deck) {
+    const audio = getDeck(deck);
+    if (!audio) return;
+    const speed = deckFollowsSpeedRef.current[deck] ? useSpeedStore.getState().speed : NORMAL_SPEED;
+    deckSpeedRef.current[deck] = speed;
+    setDeckSpeed(audio, speed);
+  }
+
+  /** Load a track onto a deck, at the right speed from its first sample. */
+  function loadOntoDeck(deck: Deck, track: Track) {
+    const audio = getDeck(deck);
+    if (!audio) return;
+    deckTrackIdRef.current[deck] = track.id;
+    deckFollowsSpeedRef.current[deck] = followsSpeed(track);
+    // Before `src`: loading resets the rate to the default set here.
+    applyDeckSpeed(deck);
+    audio.src = getTrackSrc(track);
+    audio.load();
   }
 
   /** Set volume on a deck, using GainNode if Web Audio is ready, else audio.volume. */
@@ -371,6 +423,23 @@ export function useAudioEngine() {
     rampDeck(cf.incomingDeck, fadeIn, progress, cf.duration);
   }
 
+  /**
+   * Shorten a running crossfade that a speed-up would leave too long: it must
+   * end before the outgoing track does. Progress is kept, so the gains move on
+   * from where they are and only the rest of the fade gets faster.
+   */
+  function fitCrossfadeToSpeed() {
+    const cf = crossfadeRef.current;
+    const outgoing = getDeck(cf.outgoingDeck);
+    if (!cf.active || !outgoing) return;
+    const progress = crossfadeProgress();
+    const left = realSecondsLeft(outgoing, deckSpeedRef.current[cf.outgoingDeck]);
+    if (progress >= 1 || !(left < (1 - progress) * cf.duration)) return;
+    cf.duration = Math.max(0.1, left) / (1 - progress);
+    cf.startTime = performance.now() - progress * cf.duration * 1000;
+    scheduleCrossfadeRamps();
+  }
+
   /** (Re)schedule the sleep fade on the active deck from where it is now. */
   function scheduleSleepFade() {
     const sf = sleepFadeRef.current;
@@ -415,6 +484,28 @@ export function useAudioEngine() {
     const session = playbackSessionRef.current;
     session.lastTickAt = audio ? performance.now() : null;
     session.lastMediaTime = audio ? audio.currentTime : null;
+  }
+
+  /**
+   * Credit the listening time since the last baseline from the media clock,
+   * bounded by the wall clock (see `creditedListeningSeconds`), and re-baseline.
+   */
+  function creditListening(audio: HTMLAudioElement) {
+    const session = playbackSessionRef.current;
+    if (!session.track) return;
+    const canAccumulate =
+      !audio.paused &&
+      !audio.ended &&
+      !audio.seeking &&
+      audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
+    if (canAccumulate && session.lastTickAt !== null && session.lastMediaTime !== null) {
+      session.listenedSeconds += creditedListeningSeconds(
+        audio.currentTime - session.lastMediaTime,
+        (performance.now() - session.lastTickAt) / 1000,
+        deckSpeedRef.current[activeDeckRef.current]
+      );
+    }
+    markSessionClock(audio);
   }
 
   // ── Preamp gain (EQ preamp only) ──────────────────────────────
@@ -560,12 +651,9 @@ export function useAudioEngine() {
     discardPreBuffer();
 
     const idleDeckId = getIdleDeckId();
-    const idleAudio = getIdleDeck();
-    if (!idleAudio) return;
+    if (!getIdleDeck()) return;
 
-    idleAudio.src = getTrackSrc(next);
-    idleAudio.load();
-    deckTrackIdRef.current[idleDeckId] = next.id;
+    loadOntoDeck(idleDeckId, next);
     // Pre-normalize the pre-buffered deck so its gain is already correct when it
     // becomes active at the (gap-free) track boundary.
     setDeckTrackLoudness(idleDeckId, next);
@@ -624,9 +712,7 @@ export function useAudioEngine() {
     void flushPlaybackSession();
 
     // Load next track on idle deck
-    incomingAudio.src = getTrackSrc(nextTrack);
-    incomingAudio.load();
-    deckTrackIdRef.current[incomingDeckId] = nextTrack.id;
+    loadOntoDeck(incomingDeckId, nextTrack);
     // Normalize the incoming deck to its own track before its ramp is
     // scheduled, since the ramp is scaled by that factor.
     setDeckTrackLoudness(incomingDeckId, nextTrack);
@@ -641,7 +727,7 @@ export function useAudioEngine() {
     const outgoing = getActiveDeck();
     const timeLeft =
       outgoing && isFinite(outgoing.duration)
-        ? outgoing.duration - outgoing.currentTime
+        ? realSecondsLeft(outgoing, deckSpeedRef.current[activeDeckRef.current])
         : crossfadeDuration;
     crossfadeRef.current = {
       active: true,
@@ -798,28 +884,8 @@ export function useAudioEngine() {
     if (!audio) return;
 
     if (!seekingRef.current) {
-      // Accumulate listening time from the media clock, bounded by the wall
-      // clock (see `creditedListeningSeconds`).
-      const session = playbackSessionRef.current;
       const tickNow = performance.now();
-      const canAccumulate =
-        session.track &&
-        !audio.paused &&
-        !audio.ended &&
-        !audio.seeking &&
-        audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA;
-
-      if (canAccumulate) {
-        if (session.lastTickAt !== null && session.lastMediaTime !== null) {
-          session.listenedSeconds += creditedListeningSeconds(
-            audio.currentTime - session.lastMediaTime,
-            (tickNow - session.lastTickAt) / 1000
-          );
-        }
-        markSessionClock(audio);
-      } else if (session.track) {
-        markSessionClock(audio);
-      }
+      creditListening(audio);
 
       currentTimeRef.current = audio.currentTime;
 
@@ -837,6 +903,7 @@ export function useAudioEngine() {
     // ── Crossfade monitoring ──
     const cf = crossfadeRef.current;
     const state = usePlaybackStore.getState();
+    const speed = deckSpeedRef.current[activeDeckRef.current];
 
     if (cf.active) {
       const progress = crossfadeProgress();
@@ -856,8 +923,8 @@ export function useAudioEngine() {
     ) {
       // Check if we should start crossfade
       const dur = audio.duration;
-      if (isFinite(dur) && dur > 0 && dur > state.crossfadeDuration) {
-        const timeLeft = dur - audio.currentTime;
+      if (isFinite(dur) && dur > 0 && dur / speed > state.crossfadeDuration) {
+        const timeLeft = realSecondsLeft(audio, speed);
         if (timeLeft <= state.crossfadeDuration && timeLeft > 0.1) {
           startCrossfade();
         }
@@ -867,8 +934,7 @@ export function useAudioEngine() {
       // Once we're a few seconds from the end, decode-ahead the next queue
       // track onto the idle deck. Cheap + idempotent: maybePreBuffer no-ops
       // when the right track is already buffered.
-      const dur = audio.duration;
-      if (isFinite(dur) && dur > 0 && dur - audio.currentTime <= 30) {
+      if (audio.duration > 0 && realSecondsLeft(audio, speed) <= PRE_BUFFER_SECONDS) {
         maybePreBuffer();
       }
     }
@@ -1035,8 +1101,6 @@ export function useAudioEngine() {
     _setIsLoading(true);
     _setError(null);
 
-    deckTrackIdRef.current[activeDeckRef.current] = currentTrack.id;
-
     const onCanPlayOnce = () => {
       audio.removeEventListener('canplay', onCanPlayOnce);
       _setIsLoading(false);
@@ -1054,8 +1118,7 @@ export function useAudioEngine() {
     };
     audio.addEventListener('canplay', onCanPlayOnce);
 
-    audio.src = getTrackSrc(currentTrack);
-    audio.load();
+    loadOntoDeck(activeDeckRef.current, currentTrack);
 
     if (audio.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
       onCanPlayOnce();
@@ -1183,6 +1246,42 @@ export function useAudioEngine() {
     applyActiveVolume();
     if (!crossfadeRef.current.active) setVolume(getIdleDeckId(), 0);
   }, [volume, isMuted, currentTrack]);
+
+  // ── Speed ─────────────────────────────────────────────────────
+  //
+  // Both decks move together, so a change during a crossfade never leaves one
+  // of them behind, and a pre-buffered deck starts right. The sleep fade needs
+  // nothing: it runs on the wall clock and only touches gains.
+
+  useEffect(() => {
+    return useSpeedStore.subscribe((state, prev) => {
+      if (state.speed === prev.speed) return;
+      const audio = getActiveDeck();
+      const playing = usePlaybackStore.getState().isPlaying && !seekingRef.current;
+      // What played so far played at the old speed.
+      if (audio && playing) creditListening(audio);
+      applyDeckSpeed('A');
+      applyDeckSpeed('B');
+      fitCrossfadeToSpeed();
+      // Lyrics time their words from the store's position and re-measure on a
+      // speed change, so hand them a fresh one rather than the last tick's.
+      if (audio && playing) _setCurrentTime(audio.currentTime);
+    });
+  }, [_setCurrentTime]);
+
+  // ── Reverb ────────────────────────────────────────────────────
+  //
+  // Off whenever it should not be heard: for streams, and while paused or
+  // silenced, where the ringing tail would outlast the music (the volume sits
+  // before the reverb, so it cannot reach a tail that is already in the room).
+  // A seek or track change leaves the tail to ring over the join. Runs after
+  // the play effect above, which builds the graph on the first play.
+  const reverb = useSpeedStore(s => s.reverb);
+  const reverbAudible = isPlaying && !isMuted && volume > 0 && followsSpeed(currentTrack);
+
+  useEffect(() => {
+    setReverbAmount(reverbAudible ? reverb : 0);
+  }, [reverb, reverbAudible]);
 
   // ── Sync EQ store into the Web Audio chain ────────────────────
 
