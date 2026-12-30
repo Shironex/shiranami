@@ -19,7 +19,8 @@ static WRITERS: LazyLock<Mutex<HashMap<PathBuf, Weak<tokio::sync::Mutex<()>>>>> 
 /// is in one folder.
 ///
 /// A file already at `to` is kept as it is: it is the same song from an earlier
-/// run, and the library may point at it. Returns `false` when `cancel` fired,
+/// run, and the library may point at it. An empty one is no song but what a
+/// crash left, so it is replaced. Returns `false` when `cancel` fired,
 /// after taking back what had been moved.
 ///
 /// Runs that write to the same folder take turns. Otherwise one could count a
@@ -55,12 +56,18 @@ async fn publish_by(
             .map_err(|source| unsaved(folder, source))?;
     }
 
+    // No other run is writing here now, so these are from one that crashed.
+    clear_partials(folder).await;
+
     let mut moved: Vec<&Path> = Vec::new();
     let mut outcome = Ok(true);
     for (from, to) in files {
         if cancel.is_cancelled() {
             outcome = Ok(false);
             break;
+        }
+        if is_empty(to).await {
+            remove_quietly(to).await;
         }
         match put(from, to).await {
             Ok(true) => moved.push(to),
@@ -120,15 +127,56 @@ async fn copy_file(from: &Path, to: &Path) -> IoResult<bool> {
     if tokio::fs::try_exists(to).await? {
         return Ok(false);
     }
-    let mut partial = to.as_os_str().to_owned();
-    partial.push(format!(".{}.part", uuid::Uuid::new_v4().simple()));
-    let partial = PathBuf::from(partial);
+    let partial = partial_of(to);
     let copied = match tokio::fs::copy(from, &partial).await {
         Ok(_) => rename_new(&partial, to).await,
         Err(error) => Err(error),
     };
     remove_quietly(&partial).await;
     copied
+}
+
+/// A new name to copy the song at `to` under.
+fn partial_of(to: &Path) -> PathBuf {
+    let mut partial = to.as_os_str().to_owned();
+    partial.push(format!(".{}.part", uuid::Uuid::new_v4().simple()));
+    PathBuf::from(partial)
+}
+
+/// Whether `name` is exactly what [`partial_of`] makes for a song.
+fn is_partial(name: &str) -> bool {
+    name.strip_suffix(".part")
+        .and_then(|name| name.rsplit_once('.'))
+        .is_some_and(|(song, id)| {
+            song.len() > ".mp3".len()
+                && song.ends_with(".mp3")
+                && uuid::Uuid::parse_str(id).is_ok_and(|parsed| {
+                    parsed.get_version() == Some(uuid::Version::Random)
+                        && parsed.simple().to_string() == id
+                })
+        })
+}
+
+/// Delete the half-copied songs a crash left in `folder`.
+async fn clear_partials(folder: &Path) {
+    let Ok(mut entries) = tokio::fs::read_dir(folder).await else {
+        return;
+    };
+    while let Ok(Some(entry)) = entries.next_entry().await {
+        if entry.file_name().to_str().is_some_and(is_partial)
+            && entry.file_type().await.is_ok_and(|kind| kind.is_file())
+        {
+            remove_quietly(&entry.path()).await;
+        }
+    }
+}
+
+/// Whether there is an empty file at `path`: [`take_name`] makes one, and a
+/// crash right after leaves it.
+async fn is_empty(path: &Path) -> bool {
+    tokio::fs::symlink_metadata(path)
+        .await
+        .is_ok_and(|metadata| metadata.is_file() && metadata.len() == 0)
 }
 
 /// Rename, but never over a file that is already there, which a plain rename
@@ -216,6 +264,59 @@ mod tests {
             "older"
         );
         assert!(!temp.path().join("out/2").exists());
+    }
+
+    #[tokio::test]
+    async fn an_empty_file_a_crash_left_is_not_taken_for_the_song() {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let files = staged(temp.path(), &["1.mp3", "2.mp3"]).await;
+        std::fs::create_dir(temp.path().join("out")).expect("create");
+        std::fs::write(&files[0].1, "").expect("write");
+        std::fs::write(&files[1].1, "older").expect("write");
+
+        assert!(
+            publish(&files, &CancellationToken::new())
+                .await
+                .expect("published")
+        );
+        let read = |at: &Path| std::fs::read_to_string(at).expect("text");
+        assert_eq!(read(&files[0].1), "1.mp3");
+        assert_eq!(read(&files[1].1), "older");
+    }
+
+    #[tokio::test]
+    async fn only_half_copied_songs_are_cleared() {
+        let temp = tempfile::tempdir().expect("a temporary directory");
+        let files = staged(temp.path(), &["1.mp3"]).await;
+        let out = temp.path().join("out");
+        std::fs::create_dir(&out).expect("create");
+        let left = partial_of(&out.join("An older song.mp3"));
+        std::fs::write(&left, "half").expect("write");
+
+        let id = uuid::Uuid::new_v4();
+        let others = [
+            "a.part".to_owned(),
+            "a.mp3.part".to_owned(),
+            format!("{}.part", id.simple()),
+            format!(".mp3.{}.part", id.simple()),
+            format!("a.webm.{}.part", id.simple()),
+            format!("a.mp3.{id}.part"),
+            format!("a.mp3.{}.part", uuid::Uuid::nil().simple()),
+            format!("a.mp3.{}", id.simple()),
+        ];
+        for other in &others {
+            std::fs::write(out.join(other), "theirs").expect("write");
+        }
+        let folder = out.join(format!("b.mp3.{}.part", id.simple()));
+        std::fs::create_dir(&folder).expect("create");
+
+        assert!(
+            publish(&files, &CancellationToken::new())
+                .await
+                .expect("published")
+        );
+        assert!(!left.exists());
+        assert!(folder.exists() && others.iter().all(|other| out.join(other).exists()));
     }
 
     #[tokio::test]

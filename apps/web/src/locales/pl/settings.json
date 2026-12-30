@@ -875,7 +875,7 @@
     "updateFfmpeg": "Aktualizuj ffmpeg",
     "ffmpegLatest": "ffmpeg jest już w najnowszej wersji.",
     "ffmpegInstallHint": "Zainstaluj brakujące narzędzia powyżej, aby automatycznie dodać ffmpeg.",
-    "ffmpegRecommendedNote": "ffmpeg umożliwia konwersję do MP3 i osadzanie miniatur w pobranych plikach. Bez niego audio pobiera się jako webm lub opus.",
+    "ffmpegRecommendedNote": "ffmpeg umożliwia konwersję do MP3 i osadzanie miniatur w pobranych plikach. Bez niego audio zapisuje się jako m4a, jeśli serwis je udostępnia.",
     "binaryPath": "Ścieżka pliku",
     "downloadingYtdlp": "Pobieranie yt-dlp...",
     "downloadingFfmpeg": "Pobieranie ffmpeg...",
