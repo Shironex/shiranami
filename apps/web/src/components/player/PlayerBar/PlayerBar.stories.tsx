@@ -33,6 +33,7 @@ function seedBar(track: Track | null): void {
     playerSleepTimer: true,
     playerEqualizer: true,
     playerAmbience: true,
+    playerSpeed: true,
     playerCompactButton: true,
     playerVisualizerButton: true,
     playerWaveformSeekbar: false,
@@ -43,7 +44,7 @@ function seedBar(track: Track | null): void {
  * player · PlayerBar. The full bottom transport bar, assembled from the smaller
  * player parts: track info + favorite on the left, PlayerControls + seek row in
  * the center, and the volume + panel-toggle cluster (lyrics, queue, sleep timer,
- * EQ, compact, visualizer) on the right. It is gated on `usePlaybackStore`'s
+ * EQ, speed, compact, visualizer) on the right. It is gated on `usePlaybackStore`'s
  * current track (it renders nothing without one) and reads `useInterfaceStore`
  * for which elements to show. Radio streams swap the seek row for a "Live"
  * badge and hide the favorite control. Stories seed both stores and assert the
@@ -92,6 +93,7 @@ export const Default: Story = {
     await expect(canvas.getByRole('button', { name: 'Toggle lyrics' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Toggle queue' })).toBeInTheDocument();
     await expect(canvas.getByRole('button', { name: 'Equalizer' })).toBeInTheDocument();
+    await expect(canvas.getByRole('button', { name: 'Speed' })).toBeInTheDocument();
     // A local, non-radio track offers the add-to-favorites control.
     await expect(canvas.getByRole('button', { name: 'Add to favorites' })).toBeInTheDocument();
   },

@@ -34,5 +34,19 @@
   "unmuteTooltip": "Włącz dźwięk (M)",
   "muteTooltip": "Wycisz (M)",
   "volume": "Głośność",
-  "seek": "Przewiń"
+  "seek": "Przewiń",
+  "speed": {
+    "title": "Tempo",
+    "on": "Tempo {{speed}}",
+    "onWithReverb": "Tempo {{speed}}, pogłos {{reverb}}",
+    "reverb": "Pogłos",
+    "presetsLabel": "Gotowe ustawienia",
+    "presets": {
+      "normal": "Normalne",
+      "slowed": "Zwolnione",
+      "slowedReverb": "Zwolnione + pogłos",
+      "spedUp": "Przyspieszone"
+    },
+    "streamNote": "Radio i podglądy grają w normalnym tempie."
+  }
 }

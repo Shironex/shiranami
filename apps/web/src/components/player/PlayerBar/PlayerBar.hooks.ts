@@ -9,6 +9,7 @@ import { useInterfaceStore } from '@/stores/useInterfaceStore';
 import { useCompactStore } from '@/stores/useCompactStore';
 import { useViewStore } from '@/stores/useViewStore';
 import { useAmbientColor } from '@/hooks/useAmbientColor';
+import { useShowSpeedControl } from '@/hooks/useShowSpeedControl';
 import { useFavoriteCelebration } from '@/hooks/useFavoriteCelebration';
 import { useTrackTitle } from '@/hooks/useRadioNowPlaying';
 import { isRadioTrack } from '@/lib/utils';
@@ -45,6 +46,7 @@ export function usePlayerBar(): IPlayerBarView {
   const showSleepTimer = useInterfaceStore(s => s.playerSleepTimer);
   const showEqualizer = useInterfaceStore(s => s.playerEqualizer);
   const showAmbience = useInterfaceStore(s => s.playerAmbience);
+  const showSpeed = useShowSpeedControl();
   const showCompactButton = useInterfaceStore(s => s.playerCompactButton);
   const showVisualizerButton = useInterfaceStore(s => s.playerVisualizerButton);
   const showLyricsButton = useInterfaceStore(s => s.playerLyricsButton);
@@ -53,7 +55,12 @@ export function usePlayerBar(): IPlayerBarView {
   const showWaveformSeekbar = useInterfaceStore(s => s.playerWaveformSeekbar);
 
   const hasUtilityButtons =
-    showSleepTimer || showEqualizer || showAmbience || showCompactButton || showVisualizerButton;
+    showSleepTimer ||
+    showEqualizer ||
+    showAmbience ||
+    showSpeed ||
+    showCompactButton ||
+    showVisualizerButton;
   const hasButtonCluster = hasUtilityButtons || showLyricsButton || showQueueButton;
 
   const isRadio = Boolean(currentTrack && isRadioTrack(currentTrack.filePath));
@@ -98,6 +105,7 @@ export function usePlayerBar(): IPlayerBarView {
     showSleepTimer,
     showEqualizer,
     showAmbience,
+    showSpeed,
     showCompactButton,
     showVisualizerButton,
     showLyricsButton,

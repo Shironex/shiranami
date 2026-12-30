@@ -105,4 +105,11 @@ describe('CompactPlayer', () => {
 
     expect(screen.getByRole('button', { name: 'Show lyrics' })).toBeInTheDocument();
   });
+
+  it('keeps the speed control in reach', () => {
+    usePlaybackStore.setState({ currentTrack: makeTrack() });
+    renderCompact();
+
+    expect(screen.getByRole('button', { name: 'Speed' })).toBeInTheDocument();
+  });
 });

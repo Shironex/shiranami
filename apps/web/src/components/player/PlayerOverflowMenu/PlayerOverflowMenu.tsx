@@ -6,11 +6,12 @@ import { IconButton } from '@/components/ui/icon-button';
 import { SleepTimer } from '../SleepTimer';
 import { EqualizerPanel } from '../EqualizerPanel';
 import { AmbienceMixer } from '../AmbienceMixer';
+import { SpeedControl } from '../SpeedControl';
 import { usePlayerOverflowMenu } from './PlayerOverflowMenu.hooks';
 
 /**
- * Secondary player controls (sleep timer, EQ, ambience, compact mode, visualizer) collapsed
- * into a single "more" popover at narrow widths. Preserves each child's own
+ * Secondary player controls (sleep timer, EQ, ambience, speed, compact mode,
+ * visualizer) collapsed into a single "more" popover at narrow widths. Preserves each child's own
  * popover and active state.
  */
 export default function PlayerOverflowMenu() {
@@ -21,6 +22,7 @@ export default function PlayerOverflowMenu() {
     showSleepTimer,
     showEqualizer,
     showAmbience,
+    showSpeed,
     showCompactButton,
     showVisualizerButton,
     compactTooltip,
@@ -49,6 +51,7 @@ export default function PlayerOverflowMenu() {
           {showSleepTimer && <SleepTimer />}
           {showEqualizer && <EqualizerPanel />}
           {showAmbience && <AmbienceMixer />}
+          {showSpeed && <SpeedControl />}
           {showCompactButton && (
             <Tooltip>
               <TooltipTrigger asChild>

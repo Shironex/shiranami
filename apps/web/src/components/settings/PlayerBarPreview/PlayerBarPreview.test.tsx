@@ -30,7 +30,7 @@ describe('PlayerBarPreview', () => {
 
     // Album art, favorite, two time labels, seven utility buttons, volume.
     const elements = container.querySelectorAll(ELEMENT);
-    expect(elements).toHaveLength(12);
+    expect(elements).toHaveLength(13);
     for (const element of elements) {
       expect(element).toHaveClass('opacity-100');
     }

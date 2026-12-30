@@ -761,6 +761,8 @@
         "playerEqualizerDesc": "Quick access to the 10-band equalizer panel",
         "playerAmbience": "Ambience button",
         "playerAmbienceDesc": "Opens the ambience mixer: rain, vinyl crackle, fireplace and more",
+        "playerSpeed": "Speed button",
+        "playerSpeedDesc": "Slowed, sped up and reverb, also in compact mode. Always shown while one is on",
         "playerCompactButton": "Compact mode button",
         "playerCompactButtonDesc": "Shrinks the app into the mini player (Ctrl+Shift+M still works)",
         "playerVisualizerButton": "Visualizer button",

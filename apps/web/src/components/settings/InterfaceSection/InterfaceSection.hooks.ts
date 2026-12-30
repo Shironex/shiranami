@@ -36,6 +36,7 @@ const PLAYER_TOGGLES: PlayerElementKey[] = [
   'playerSleepTimer',
   'playerEqualizer',
   'playerAmbience',
+  'playerSpeed',
   'playerCompactButton',
   'playerVisualizerButton',
   'playerLyricsButton',

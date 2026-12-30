@@ -15,6 +15,8 @@ export interface IPlayerOverflowMenuView {
   readonly showEqualizer: boolean;
   /** Whether the ambience mixer entry is visible. */
   readonly showAmbience: boolean;
+  /** Whether the speed and reverb entry is visible. */
+  readonly showSpeed: boolean;
   /** Whether the compact-mode entry is visible. */
   readonly showCompactButton: boolean;
   /** Whether the visualizer entry is visible. */

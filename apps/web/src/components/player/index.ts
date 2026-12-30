@@ -18,6 +18,7 @@ export { QueueRow } from './QueueRow';
 export { RingsVisualizer } from './RingsVisualizer';
 export { SeekBar } from './SeekBar';
 export { SleepTimer } from './SleepTimer';
+export { SpeedControl } from './SpeedControl';
 export { TimeDisplay } from './TimeDisplay';
 export { VerticalBandSlider } from './VerticalBandSlider';
 export { VinylVisualizer } from './VinylVisualizer';

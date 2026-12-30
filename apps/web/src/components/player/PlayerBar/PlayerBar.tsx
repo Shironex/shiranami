@@ -15,6 +15,7 @@ import { VolumeControl } from '../VolumeControl';
 import { SleepTimer } from '../SleepTimer';
 import { EqualizerPanel } from '../EqualizerPanel';
 import { AmbienceMixer } from '../AmbienceMixer';
+import { SpeedControl } from '../SpeedControl';
 import { PlayerOverflowMenu } from '../PlayerOverflowMenu';
 import { TimeDisplay } from '../TimeDisplay';
 import { usePlayerBar } from './PlayerBar.hooks';
@@ -35,6 +36,7 @@ export default function PlayerBar() {
     showSleepTimer,
     showEqualizer,
     showAmbience,
+    showSpeed,
     showCompactButton,
     showVisualizerButton,
     showLyricsButton,
@@ -72,7 +74,7 @@ export default function PlayerBar() {
           transition={{ type: 'spring', damping: 28, stiffness: 300 }}
           style={{ height: PLAYER_BAR_HEIGHT }}
           className={cn(
-            'absolute bottom-0 left-0 right-0 z-50',
+            '@container absolute bottom-0 left-0 right-0 z-50',
             'px-5',
             'flex items-center gap-5',
             'glass border-t border-border/30'
@@ -195,19 +197,22 @@ export default function PlayerBar() {
             <div className="flex items-center gap-2 min-[900px]:gap-2.5">
               {hasButtonCluster && (
                 <div className="glass-subtle flex items-center gap-0.5 rounded-xl border border-border/20 p-1">
-                  {/* Collapsed into overflow on < 900px */}
+                  {/* Collapsed into overflow until the bar itself (the window less
+                      the sidebar) has room for the whole cluster: below that it
+                      would run into the transport buttons. */}
                   {hasUtilityButtons && (
-                    <div className="flex items-center gap-0.5 min-[900px]:hidden">
+                    <div className="flex items-center gap-0.5 @min-[1024px]:hidden">
                       <PlayerOverflowMenu />
                     </div>
                   )}
 
-                  {/* Expanded inline on >= 900px */}
+                  {/* Expanded inline once it fits */}
                   {hasUtilityButtons && (
-                    <div className="hidden min-[900px]:flex items-center gap-0.5">
+                    <div className="hidden @min-[1024px]:flex items-center gap-0.5">
                       {showSleepTimer && <SleepTimer />}
                       {showEqualizer && <EqualizerPanel />}
                       {showAmbience && <AmbienceMixer />}
+                      {showSpeed && <SpeedControl />}
                       {showCompactButton && (
                         <Tooltip>
                           <TooltipTrigger asChild>

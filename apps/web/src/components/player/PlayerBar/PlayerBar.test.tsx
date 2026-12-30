@@ -61,6 +61,7 @@ function reset(): void {
     playerSleepTimer: true,
     playerEqualizer: true,
     playerAmbience: true,
+    playerSpeed: true,
     playerCompactButton: true,
     playerVisualizerButton: true,
     playerWaveformSeekbar: false,
