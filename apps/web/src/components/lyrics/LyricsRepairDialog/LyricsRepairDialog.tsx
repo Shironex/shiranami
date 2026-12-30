@@ -72,11 +72,14 @@ export default function LyricsRepairDialog() {
           )}
         </div>
 
-        <div className="-mx-5 -mb-5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/50 px-5 py-3">
-          <p role="status" className="text-xs text-muted-foreground">
+        <div className="-mx-5 -mb-5 flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-border/50 px-5 py-3 [@media(max-height:28rem)]:py-2">
+          <p
+            role="status"
+            className="text-xs text-muted-foreground [@media(max-height:28rem)]:sr-only"
+          >
             {statusLabel}
           </p>
-          <div className="flex flex-wrap gap-2">
+          <div className="ml-auto flex flex-wrap gap-2">
             {lyrics.choice !== 'auto' && (
               <Button variant="outline" size="sm" disabled={isSaving} onClick={onBackToAuto}>
                 {t('repair.backToAuto')}

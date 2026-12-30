@@ -16,7 +16,12 @@ export interface ILyricsTimingPaneView {
   readonly isPlaying: boolean;
   readonly activeLine: number;
   readonly offsetLabel: string;
-  readonly steps: ReadonlyArray<{ deltaMs: number; label: string }>;
+  readonly steps: ReadonlyArray<{
+    deltaMs: number;
+    label: string;
+    /** Signed seconds, for a window too short for four worded buttons. */
+    shortLabel: string;
+  }>;
   readonly onStep: (deltaMs: number) => void;
   readonly onReset: () => void;
   readonly onTogglePlay: () => void;

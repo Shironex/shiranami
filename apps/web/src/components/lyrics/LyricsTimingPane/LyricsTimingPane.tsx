@@ -54,14 +54,18 @@ export default function LyricsTimingPane(props: ILyricsTimingPaneProps) {
       size="sm"
       disabled={props.isSaving}
       onClick={() => onStep(step.deltaMs)}
+      aria-label={step.label}
       className="h-7 px-1 tabular-nums"
     >
-      {step.label}
+      <span className="[@media(max-height:28rem)]:hidden">{step.label}</span>
+      <span aria-hidden="true" className="hidden [@media(max-height:28rem)]:inline">
+        {step.shortLabel}
+      </span>
     </Button>
   ));
 
   return (
-    <div className="flex min-h-72 flex-1 flex-col gap-2">
+    <div className="flex min-h-72 flex-1 flex-col gap-2 [@media(max-height:28rem)]:min-h-56 [@media(max-height:28rem)]:gap-1">
       <div className="flex items-center justify-between gap-2">
         <p aria-live="polite" className="text-sm font-medium tabular-nums">
           {offsetLabel}
@@ -75,7 +79,9 @@ export default function LyricsTimingPane(props: ILyricsTimingPaneProps) {
           {t('repair.reset')}
         </Button>
       </div>
-      <div className="grid shrink-0 grid-cols-2 gap-1.5 min-[30rem]:grid-cols-4">{stepButtons}</div>
+      <div className="grid shrink-0 grid-cols-2 gap-1.5 min-[30rem]:grid-cols-4 [@media(max-height:28rem)]:grid-cols-4">
+        {stepButtons}
+      </div>
 
       <div className="flex items-center justify-between gap-2">
         <p id="lyrics-line-hint" className="text-xs text-muted-foreground">

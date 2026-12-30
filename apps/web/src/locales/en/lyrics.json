@@ -20,6 +20,7 @@
     "offsetEarlier": "{{seconds}} s earlier",
     "earlier": "{{seconds}} s earlier",
     "later": "{{seconds}} s later",
+    "shortStep": "{{sign}}{{seconds}} s",
     "reset": "Reset",
     "play": "Play",
     "pause": "Pause",

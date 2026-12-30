@@ -48,6 +48,10 @@ export function useLyricsTimingPane({
     steps: STEPS_MS.map(deltaMs => ({
       deltaMs,
       label: t(deltaMs > 0 ? 'repair.later' : 'repair.earlier', { seconds: seconds(deltaMs) }),
+      shortLabel: t('repair.shortStep', {
+        sign: deltaMs > 0 ? '+' : '-',
+        seconds: seconds(deltaMs),
+      }),
     })),
     onStep: stepOffset,
     onReset: () => setOffset(0),
