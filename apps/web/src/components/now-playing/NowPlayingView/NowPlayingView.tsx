@@ -2,6 +2,7 @@ import { Music, ArrowLeft } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { Companion } from '@/components/companion/Companion';
+import { FixLyricsButton } from '@/components/lyrics/FixLyricsButton';
 import { LyricsBody } from '@/components/lyrics/LyricsBody';
 import { LyricsFocus } from '@/components/lyrics/LyricsFocus';
 import { QueuePanel } from '@/components/player/QueuePanel';
@@ -304,10 +305,11 @@ export default function NowPlayingView() {
               >
                 {panel === 'lyrics' && (
                   <>
-                    <div className="mb-2 @3xl:mb-4">
+                    <div className="mb-2 @3xl:mb-4 flex items-center justify-between">
                       <h2 className="text-[10px] @5xl:text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground/40">
                         {t('lyrics')}
                       </h2>
+                      <FixLyricsButton />
                     </div>
                     {lyricsFocusStage}
                     {lyricsFocusStage === null && (
@@ -323,6 +325,7 @@ export default function NowPlayingView() {
                         emptyLabel={t('noLyrics')}
                         errorLabel={t('lyricsError')}
                         retryLabel={t('retry', { ns: 'common' })}
+                        emptyAction={<FixLyricsButton variant="empty" />}
                         syncedDimOpacity={lyricsSyncedDimOpacity}
                         plainOpacity={lyricsPlainOpacity}
                         syncedWrapperClassName="contents"

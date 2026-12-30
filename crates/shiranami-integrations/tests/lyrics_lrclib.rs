@@ -325,3 +325,41 @@ async fn the_lookup_issues_plain_gets() {
         "the shared client's User-Agent is what identifies us"
     );
 }
+
+/* ----------------------------- manual search ----------------------------- */
+
+fn candidate_list() -> String {
+    format!("[{}]", record(Some("[00:01.00]Hi"), None))
+}
+
+/// A wrong artist tag must not leave the user with nothing to pick from.
+#[tokio::test]
+async fn an_empty_fielded_search_falls_back_to_free_text() {
+    let server = TestServer::start(vec![Reply::ok("[]"), Reply::ok(&candidate_list())]).await;
+
+    let found = client(&server)
+        .candidates("Song", "Wrong Artist")
+        .await
+        .expect("a search");
+
+    assert_eq!(found.len(), 1);
+    assert_eq!(server.received(), 2);
+    assert_eq!(
+        request_line(&server.requests()[0]),
+        "GET /search?track_name=Song&artist_name=Wrong%20Artist HTTP/1.1"
+    );
+    assert_eq!(
+        request_line(&server.requests()[1]),
+        "GET /search?q=Song%20Wrong%20Artist HTTP/1.1"
+    );
+}
+
+#[tokio::test]
+async fn an_oversized_search_answer_is_refused() {
+    let body = format!("[{}]", " ".repeat(4 * 1024 * 1024));
+    let server = TestServer::start(vec![Reply::ok(&body)]).await;
+
+    let answer = client(&server).candidates("Song", "").await;
+
+    assert!(answer.is_err(), "got {answer:?}");
+}

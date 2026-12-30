@@ -63,7 +63,9 @@ pub use history::{
     ListeningHourlyActivityPoint, ListeningStatsArtist, ListeningStatsSummary, ListeningStatsTrack,
     PlayHistoryRecord, RecordPlayInput, WeeklyInsights,
 };
-pub use lyrics::{LyricLine, LyricsResult, LyricsSource};
+pub use lyrics::{
+    LyricLine, LyricsCandidate, LyricsChoice, LyricsRepair, LyricsResult, LyricsSource,
+};
 pub use media::{
     MatchFlag, PlaylistExtractProgress, PlaylistExtractResult, SearchResult, TrackMetadata,
 };

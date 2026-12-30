@@ -61,7 +61,7 @@
 /// Raising it is how a lane records that it landed. Lowering it means a
 /// namespace was dropped, which is exactly the regression R13 names — museeks
 /// lost six features across its migration and noticed afterwards.
-pub const COMMAND_COUNT: usize = 169;
+pub const COMMAND_COUNT: usize = 173;
 
 /// The invoke half of the 155-channel parity checklist (§2.6): 135 invoke plus
 /// 20 events. [`COMMAND_COUNT`] may exceed it only by the commands that port no
@@ -71,7 +71,7 @@ pub const V1_INVOKE_CHANNEL_COUNT: usize = 135;
 /// Commands in this crate that port no v1 channel and are therefore not counted
 /// against [`V1_INVOKE_CHANNEL_COUNT`].
 ///
-/// Thirty-four of them:
+/// Thirty-eight of them:
 ///
 /// - `health_check`.
 /// - `dialog_save_file` — v1 opened its save panel inside the
@@ -113,6 +113,9 @@ pub const V1_INVOKE_CHANNEL_COUNT: usize = 135;
 ///   kept fetched lyrics in an in-memory MRU and nowhere else, so there was no
 ///   library-wide pass for it to have a channel for. See
 ///   [`crate::commands::lyrics`].
+/// - `lyrics_repair_get`, `lyrics_repair_search`, `lyrics_repair_set_content`
+///   and `lyrics_repair_set_offset`: the user's corrections to a track's
+///   lyrics. v1 had none. See [`crate::commands::lyrics_repair`].
 /// - `radio_log_record` and `radio_log_get` — the radio diary. v1's stream
 ///   proxy declined ICY metadata, so no station title ever reached the app and
 ///   there was nothing to keep a record of. See [`crate::commands::radio`].
@@ -133,7 +136,7 @@ pub const V1_INVOKE_CHANNEL_COUNT: usize = 135;
 ///   `sync_cancel_pairing`, `sync_respond_pairing`, `sync_list_devices` and
 ///   `sync_revoke_device`: LAN sync with a phone (v0). v1 had no phone sync of
 ///   any kind. See [`crate::commands::sync`].
-pub const NON_V1_COMMANDS: usize = 34;
+pub const NON_V1_COMMANDS: usize = 38;
 
 /// Every namespace, in one list, expanded through `$callback`.
 ///
@@ -171,6 +174,7 @@ macro_rules! namespace_list {
             library
             loudness
             lyrics
+            lyrics_repair
             media
             metadata
             playlist

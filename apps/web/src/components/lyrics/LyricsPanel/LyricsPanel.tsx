@@ -1,4 +1,5 @@
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
+import { FixLyricsButton } from '../FixLyricsButton';
 import { LyricsBody } from '../LyricsBody';
 import { useLyricsPanel } from './LyricsPanel.hooks';
 import type { ILyricsPanelProps } from './LyricsPanel.types';
@@ -46,7 +47,10 @@ export default function LyricsPanel({ headerAction }: ILyricsPanelProps) {
             </Tooltip>
           )}
         </div>
-        {headerAction}
+        <div className="flex items-center gap-1">
+          <FixLyricsButton />
+          {headerAction}
+        </div>
       </div>
       <LyricsBody
         synced={synced}
@@ -60,6 +64,7 @@ export default function LyricsPanel({ headerAction }: ILyricsPanelProps) {
         emptyLabel={t('notFound')}
         errorLabel={t('error')}
         retryLabel={retryLabel}
+        emptyAction={<FixLyricsButton variant="empty" />}
         syncedDimOpacity={syncedDimOpacity}
         plainOpacity={plainOpacity}
         syncedContainerClassName="px-5 py-6"

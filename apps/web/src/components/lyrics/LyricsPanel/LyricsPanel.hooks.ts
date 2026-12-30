@@ -46,7 +46,7 @@ export function useLyricsPanel(): ILyricsPanelView {
   const lyricsSyncedDimOpacity = useLyricsAppearanceStore(s => s.lyricsSyncedDimOpacity);
   const lyricsSyncedFontSize = useLyricsAppearanceStore(s => s.lyricsSyncedFontSize);
 
-  const { synced, plain, source, activeLine, isLoading, isError, retry, handleLineClick } =
+  const { synced, plain, source, choice, activeLine, isLoading, isError, retry, handleLineClick } =
     useLyricsView();
 
   const baseSizeClass = LYR_SIZE_CLASS[lyricsSyncedFontSize];
@@ -60,7 +60,7 @@ export function useLyricsPanel(): ILyricsPanelView {
     activeLine,
     isLoading,
     isError,
-    sourceLabel: sourceToLabel(source, t),
+    sourceLabel: choice === 'picked' ? t('repair.yourPick') : sourceToLabel(source, t),
     retryLabel: tCommon('retry'),
     onLineClick: handleLineClick,
     onRetry: retry,

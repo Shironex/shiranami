@@ -20,3 +20,28 @@ export interface LyricsResult {
   plain: string | null;
   source: LyricsSource;
 }
+
+/** Which lyrics a track shows: the source ladder, a picked result, or nothing. */
+export type LyricsChoice = 'auto' | 'picked' | 'none';
+
+export interface LyricsRepair {
+  choice: LyricsChoice;
+  /** Shift for timed lines in milliseconds, positive meaning later. */
+  offsetMs: number;
+  /** The track's title with upload noise removed. */
+  searchTitle: string;
+  /** The track's artist, or empty when the tags name none. */
+  searchArtist: string;
+}
+
+/** One search result the user can pick. */
+export interface LyricsCandidate {
+  id: number;
+  title: string;
+  artist: string;
+  album: string | null;
+  durationSeconds: number | null;
+  /** The timed LRC document, when the record has one. */
+  syncedLrc: string | null;
+  plain: string | null;
+}

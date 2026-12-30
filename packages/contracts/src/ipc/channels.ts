@@ -88,6 +88,11 @@ export const IPC_CHANNELS = {
     saveBatch: 'lyrics:save-batch',
     saveCancel: 'lyrics:save-cancel',
     saveProgress: 'lyrics:save-progress',
+    // Repair (v2-only): the user's corrections to one track's lyrics.
+    repairGet: 'lyrics:repair-get',
+    repairSearch: 'lyrics:repair-search',
+    repairSetContent: 'lyrics:repair-set-content',
+    repairSetOffset: 'lyrics:repair-set-offset',
   },
   weather: {
     geocode: 'weather:geocode',
@@ -399,6 +404,10 @@ export const V2_ONLY_CHANNELS = [
   'lyrics:save-batch',
   'lyrics:save-cancel',
   'lyrics:save-progress',
+  'lyrics:repair-get',
+  'lyrics:repair-search',
+  'lyrics:repair-set-content',
+  'lyrics:repair-set-offset',
   'library:folders-changed',
   'radio:now-playing',
   'radio:log:record',

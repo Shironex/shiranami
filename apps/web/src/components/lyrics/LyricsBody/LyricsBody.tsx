@@ -38,6 +38,7 @@ export default function LyricsBody(props: ILyricsBodyProps): ReactNode {
     plainTextClassName,
     stateContainerClassName,
     emptyClassName,
+    emptyAction,
   } = props;
 
   if (isLoading) {
@@ -96,6 +97,7 @@ export default function LyricsBody(props: ILyricsBodyProps): ReactNode {
           <RotateCcw className="size-3.5" />
           {retryLabel}
         </Button>
+        {emptyAction}
       </div>
     );
   }
@@ -109,6 +111,7 @@ export default function LyricsBody(props: ILyricsBodyProps): ReactNode {
     >
       <Music2 className="w-7 h-7 text-muted-foreground/20" aria-hidden="true" />
       <p className="text-xs font-medium">{emptyLabel}</p>
+      {emptyAction}
     </div>
   );
 }

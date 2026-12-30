@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { isDialogOpen } from '@/lib/openDialog';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useCompactStore } from '@/stores/useCompactStore';
 import { useSanctuaryStore } from '@/stores/useSanctuaryStore';
@@ -25,9 +26,9 @@ export function useSanctuaryAutoEnter(): void {
 
     const fire = () => {
       const sanctuary = useSanctuaryStore.getState();
-      // A dialog/palette is open (Radix portals everything): the user parked
+      // A dialog or the palette is open: the user parked
       // mid-task, not idle at their desk. Try again after another window.
-      if (sanctuary.sanctuaryActive || document.querySelector('[data-radix-portal]')) {
+      if (sanctuary.sanctuaryActive || isDialogOpen()) {
         timer = window.setTimeout(fire, delay);
         return;
       }

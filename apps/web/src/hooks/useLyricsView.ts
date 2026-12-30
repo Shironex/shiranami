@@ -2,7 +2,9 @@ import { useCallback, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
-import { useLyricsQuery, type LyricLine, type LyricsSource } from '@/hooks/queries/useLyrics';
+import type { LyricLine, LyricsSource } from '@/hooks/queries/useLyrics';
+import type { LyricsChoice } from '@/hooks/queries/useLyricsRepair';
+import { useTrackLyrics } from '@/hooks/useTrackLyrics';
 import { useActiveLineIndex } from '@/lib/lyrics';
 
 interface UseLyricsViewResult {
@@ -10,6 +12,8 @@ interface UseLyricsViewResult {
   plain: string | null;
   /** Where the lyrics were resolved from (local file, embedded tag, LRCLIB). */
   source: LyricsSource;
+  /** Whether the user picked these lyrics or marked the song as having none. */
+  choice: LyricsChoice;
   /** Index of the active synced line, or -1. */
   activeLine: number;
   isLoading: boolean;
@@ -34,14 +38,8 @@ export function useLyricsView(): UseLyricsViewResult {
   const currentTrack = usePlaybackStore(s => s.currentTrack);
   const seek = usePlaybackStore(s => s.seek);
 
-  const { data, isLoading, isError, refetch } = useLyricsQuery(
-    currentTrack?.id ?? null,
-    currentTrack?.title ?? '',
-    currentTrack?.artist ?? '',
-    currentTrack?.album,
-    currentTrack?.duration,
-    currentTrack?.filePath
-  );
+  const { synced, plain, source, choice, isLoading, isError, refetch } =
+    useTrackLyrics(currentTrack);
 
   useEffect(() => {
     if (isError) {
@@ -49,16 +47,24 @@ export function useLyricsView(): UseLyricsViewResult {
     }
   }, [isError, tToast]);
 
-  const synced = data?.synced ?? null;
-  const plain = data?.plain ?? null;
-  const source = data?.source ?? null;
   const activeLine = useActiveLineIndex(synced);
 
-  const handleLineClick = useCallback((time: number) => seek(time), [seek]);
+  // A shifted first line can start before zero.
+  const handleLineClick = useCallback((time: number) => seek(Math.max(0, time)), [seek]);
 
   const retry = useCallback(() => {
     void refetch();
   }, [refetch]);
 
-  return { synced, plain, source, activeLine, isLoading, isError, retry, handleLineClick };
+  return {
+    synced,
+    plain,
+    source,
+    choice,
+    activeLine,
+    isLoading,
+    isError,
+    retry,
+    handleLineClick,
+  };
 }

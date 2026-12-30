@@ -36,6 +36,7 @@ use specta::Type;
 use specta_typescript::Number;
 use tokio_util::sync::CancellationToken;
 
+use crate::lyrics::repair::WriteGate;
 use crate::lyrics::service::{LyricsRequest, LyricsService, SaveOutcome};
 use crate::lyrics::writeback::SidecarSkip;
 
@@ -149,6 +150,7 @@ pub type ProgressFn<'a> = &'a (dyn Fn(LyricsBatchProgress) + Send + Sync);
 pub async fn save_lyrics_for_tracks(
     service: &LyricsService,
     tracks: &[LyricsBatchTrack],
+    gate: &dyn WriteGate,
     cancel: &CancellationToken,
     progress: ProgressFn<'_>,
 ) -> LyricsBatchSummary {
@@ -158,7 +160,7 @@ pub async fn save_lyrics_for_tracks(
     // block — `enrich::batch::settle` documents the "implementation of `FnOnce`
     // is not general enough" trap that shape walks into at the command layer.
     futures::stream::iter(tracks.to_vec())
-        .map(|track| settle(service, track, cancel, progress, &state))
+        .map(|track| settle(service, track, gate, cancel, progress, &state))
         .buffered(SAVE_CONCURRENCY)
         .collect::<Vec<()>>()
         .await;
@@ -170,6 +172,7 @@ pub async fn save_lyrics_for_tracks(
 async fn settle(
     service: &LyricsService,
     track: LyricsBatchTrack,
+    gate: &dyn WriteGate,
     cancel: &CancellationToken,
     progress: ProgressFn<'_>,
     state: &RunState,
@@ -192,7 +195,7 @@ async fn settle(
             state.report_cancelled_once(progress, &track.title);
             return;
         }
-        outcome = service.save_lyrics(&request) => outcome,
+        outcome = service.save_lyrics_gated(&request, gate) => outcome,
     };
 
     let (settled, status) = state.complete(&outcome);
@@ -212,6 +215,7 @@ fn request_for(track: &LyricsBatchTrack) -> LyricsRequest {
         album: track.album.clone(),
         duration_seconds: track.duration_seconds,
         file_path: Some(std::path::PathBuf::from(&track.file_path)),
+        track_id: Some(track.id.clone()),
     }
 }
 
@@ -304,12 +308,14 @@ pub const fn skip_reason(skip: SidecarSkip) -> &'static str {
         SidecarSkip::NotAllowed => "the track is not inside a library folder",
         SidecarSkip::AlreadyExists => "a lyric file is already there",
         SidecarSkip::NotSynced => "the directory has no timed lyrics for it",
+        SidecarSkip::ChosenByUser => "you chose this track's lyrics yourself",
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lyrics::repair::AllowAll;
 
     fn track(id: &str) -> LyricsBatchTrack {
         LyricsBatchTrack {
@@ -400,8 +406,14 @@ mod tests {
         let sink = |progress: LyricsBatchProgress| lock(&ticks).push(progress.status);
         let service = crate::lyrics::service::tests::offline_service();
 
-        let summary =
-            save_lyrics_for_tracks(&service, &[track("a"), track("b")], &cancel, &sink).await;
+        let summary = save_lyrics_for_tracks(
+            &service,
+            &[track("a"), track("b")],
+            &AllowAll,
+            &cancel,
+            &sink,
+        )
+        .await;
 
         assert_eq!(
             summary,
@@ -422,10 +434,11 @@ mod tests {
     #[tokio::test]
     async fn an_empty_run_settles_immediately() {
         let service = crate::lyrics::service::tests::offline_service();
-        let summary = save_lyrics_for_tracks(&service, &[], &CancellationToken::new(), &|_| {
-            unreachable!("nothing to report")
-        })
-        .await;
+        let summary =
+            save_lyrics_for_tracks(&service, &[], &AllowAll, &CancellationToken::new(), &|_| {
+                unreachable!("nothing to report")
+            })
+            .await;
 
         assert_eq!(summary, LyricsBatchSummary::default());
     }
@@ -439,6 +452,7 @@ mod tests {
         let summary = save_lyrics_for_tracks(
             &service,
             &[track("a"), track("b")],
+            &AllowAll,
             &CancellationToken::new(),
             &|_| {},
         )

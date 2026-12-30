@@ -296,6 +296,11 @@ mod tests {
             // there was no library-wide write-back pass. See NON_V1_COMMANDS.
             "lyricsSaveBatch",
             "lyricsSaveCancel",
+            // Lyrics repair ports no v1 channel either.
+            "lyricsRepairGet",
+            "lyricsRepairSearch",
+            "lyricsRepairSetContent",
+            "lyricsRepairSetOffset",
             "windowMinimize",
             "windowMaximize",
             "windowClose",

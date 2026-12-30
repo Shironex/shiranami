@@ -88,6 +88,8 @@ pub enum SidecarSkip {
     AlreadyExists,
     /// The directory answered, but with no timed lyrics to save.
     NotSynced,
+    /// The user repaired this track's lyrics, so none is written for it.
+    ChosenByUser,
 }
 
 /// The sidecar this track's lyrics would be written to.
