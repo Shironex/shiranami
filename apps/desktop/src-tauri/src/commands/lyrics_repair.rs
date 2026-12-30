@@ -245,7 +245,7 @@ mod tests {
             (LyricsChoice::None, None, None),
         ] {
             lyrics_repairs::set_content(
-                &mut *state.conn().await.expect("a connection"),
+                &mut state.conn().await.expect("a connection"),
                 &id,
                 choice,
                 text,
