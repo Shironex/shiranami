@@ -95,8 +95,8 @@ const SILENCE_CEILING = 0.005;
 
 /**
  * Runs in the page. Plays `url` through the same graph shape
- * `apps/web/src/lib/audioAnalyser.ts` builds — element → MediaElementSource →
- * AnalyserNode → destination — and reports what the analyser saw. The last hop is
+ * `apps/web/src/lib/audioAnalyser.ts` builds (element → MediaElementSource →
+ * AnalyserNode → destination) and reports what the analyser saw. The last hop is
  * muted, so a run on a desk makes no sound.
  */
 async function probe({ url, anonymous, sampleMs, fftSize, speed = 1 }) {
@@ -120,10 +120,9 @@ async function probe({ url, anonymous, sampleMs, fftSize, speed = 1 }) {
     mediaError = el.error ? el.error.code : -1;
   });
 
-  if (speed !== 1) {
-    el.preservesPitch = false;
-    el.defaultPlaybackRate = speed;
-  }
+  // Set at normal speed too, as the app does: this is the element it really plays.
+  el.preservesPitch = false;
+  el.defaultPlaybackRate = speed;
   el.src = url;
 
   const source = ctx.createMediaElementSource(el);
