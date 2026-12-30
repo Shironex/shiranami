@@ -66,6 +66,13 @@ url = { workspace = true }
 uuid = { workspace = true }
 zip = { workspace = true }
 
+# `spawn::family`: a child is killed together with everything it started.
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true }
+
 [dev-dependencies]
 # The binary managers are HTTP clients, so their tests bind a real loopback
 # server and let them talk to it — a stubbed client would not exercise the

@@ -5385,6 +5385,7 @@ dependencies = [
  "async-trait",
  "regex",
  "reqwest 0.13.4",
+ "rustix",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -5401,6 +5402,7 @@ dependencies = [
  "unicode-normalization",
  "url",
  "uuid 1.24.0",
+ "windows 0.62.2",
  "zip",
 ]
 
