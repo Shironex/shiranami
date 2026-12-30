@@ -97,6 +97,10 @@ pub struct QueueState {
     /// a snapshot, and released by the updater that set it. See
     /// [`Self::hold`].
     held: bool,
+    /// Whether [`Self::hydrate`] has run.
+    hydrated: bool,
+    /// Everything added before it did, also what is gone again by then.
+    added_early: HashSet<String>,
 }
 
 impl QueueState {
@@ -180,13 +184,22 @@ impl QueueState {
     /// The rows arrive already normalised by the repository — anything that was
     /// not `done` comes back as `queued`, because there is no mid-download
     /// resume protocol and an interrupted transfer starts over.
-    pub fn hydrate(&mut self, items: Vec<DownloadQueueItem>, paused: bool) -> Vec<Effect> {
+    ///
+    /// The window is open while they are read, so the user may have added
+    /// downloads by now. Those stay, after the older ones, and as they are:
+    /// a row read for one of them is already out of date.
+    pub fn hydrate(&mut self, mut items: Vec<DownloadQueueItem>, paused: bool) -> Vec<Effect> {
         self.paused = paused;
-        self.to_import = items
-            .iter()
-            .filter(|item| item.status == DownloadQueueStatus::Done && item.chapters.is_some())
-            .map(|item| item.id.clone())
-            .collect();
+        self.hydrated = true;
+        let added = std::mem::take(&mut self.added_early);
+        items.retain(|item| !added.contains(&item.id));
+        self.to_import.extend(
+            items
+                .iter()
+                .filter(|item| item.status == DownloadQueueStatus::Done && item.chapters.is_some())
+                .map(|item| item.id.clone()),
+        );
+        items.append(&mut self.items);
         self.items = items;
 
         let mut effects = vec![Effect::Broadcast];
@@ -218,6 +231,9 @@ impl QueueState {
         };
 
         let mut effects = vec![Effect::Persist(Box::new(item.clone())), Effect::Broadcast];
+        if !self.hydrated {
+            self.added_early.insert(item.id.clone());
+        }
         self.items.push(item);
         effects.extend(self.pump());
         effects

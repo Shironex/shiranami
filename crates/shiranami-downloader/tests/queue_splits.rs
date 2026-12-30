@@ -3,12 +3,19 @@
 #[path = "support/queue.rs"]
 mod support;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use shiranami_core::models::{DownloadChapter, DownloadQueueStatus, EnqueueDownloadInput};
-use shiranami_downloader::queue::{Effect, QueueState};
-use support::{ControllableRunner, FakePersistence, RecordingSink, queue, seed_item, until};
+use shiranami_core::models::{
+    DownloadChapter, DownloadQueueItem, DownloadQueueStatus, EnqueueDownloadInput,
+};
+use shiranami_downloader::download::DownloadRunner;
+use shiranami_downloader::queue::{DownloadQueue, Effect, QueuePersistence, QueueState};
+use support::{
+    ControllableRunner, FakePersistence, FixedDirectory, RecordingSink, queue, seed_item, until,
+};
+use tokio::sync::Notify;
 
 const URL: &str = "https://example.com/mix";
 
@@ -265,4 +272,103 @@ async fn a_restart_does_not_bring_back_songs_that_were_deleted() {
     let left = items[0].chapters.iter().flatten().map(|song| song.index);
     assert_eq!(left.collect::<Vec<_>>(), [2]);
     assert_eq!(persistence.calls().removed, ["none"]);
+}
+
+/// Persistence that has read its rows, but takes until `answer` to return them.
+struct SlowPersistence {
+    rows: FakePersistence,
+    asked: Notify,
+    answer: Notify,
+}
+
+#[async_trait::async_trait]
+impl QueuePersistence for SlowPersistence {
+    async fn load(&self) -> shiranami_downloader::Result<Vec<DownloadQueueItem>> {
+        let rows = self.rows.load().await;
+        self.asked.notify_one();
+        self.answer.notified().await;
+        rows
+    }
+    async fn upsert(&self, item: &DownloadQueueItem) -> shiranami_downloader::Result<()> {
+        self.rows.upsert(item).await
+    }
+    async fn remove(&self, id: &str) -> shiranami_downloader::Result<()> {
+        self.rows.remove(id).await
+    }
+    async fn remove_many(&self, ids: &[String]) -> shiranami_downloader::Result<()> {
+        self.rows.remove_many(ids).await
+    }
+    async fn clear(&self) -> shiranami_downloader::Result<()> {
+        self.rows.clear().await
+    }
+    async fn is_paused(&self) -> bool {
+        self.rows.is_paused().await
+    }
+    async fn set_paused(&self, paused: bool) {
+        self.rows.set_paused(paused).await;
+    }
+}
+
+#[tokio::test]
+async fn a_download_added_while_the_old_ones_are_read_is_kept() {
+    let old = seed_item(
+        "old",
+        "https://example.com/old",
+        DownloadQueueStatus::Queued,
+        1,
+    );
+    let persistence = Arc::new(SlowPersistence {
+        rows: FakePersistence::new(vec![old], false),
+        asked: Notify::new(),
+        answer: Notify::new(),
+    });
+    let runner = Arc::new(ControllableRunner::default());
+    let queue = DownloadQueue::new(
+        Arc::clone(&persistence) as Arc<dyn QueuePersistence>,
+        Arc::clone(&runner) as Arc<dyn DownloadRunner>,
+        Arc::new(RecordingSink::default()),
+        Arc::new(FixedDirectory(PathBuf::from("/tmp/downloads"))),
+    );
+
+    let new = async {
+        persistence.asked.notified().await;
+        let id = queue.enqueue(split()).await;
+        runner.wait_for(1).await;
+        persistence.answer.notify_one();
+        id
+    };
+    let ((), new) = tokio::join!(queue.hydrate_and_resume(), new);
+    runner.wait_for(2).await;
+
+    let ids: Vec<_> = queue
+        .snapshot()
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(ids, ["old", new.as_str()]);
+    assert_eq!(runner.urls(), [URL, "https://example.com/old"]);
+}
+
+/// The rows read may already hold what was added meanwhile, as it was then.
+#[test]
+fn a_row_read_too_early_never_starts_a_download_again() {
+    let row = |id| seed_item(id, URL, DownloadQueueStatus::Queued, 1);
+    let mut state = QueueState::new();
+    for id in ["running", "gone"] {
+        state.enqueue(EnqueueDownloadInput::default(), id.to_owned(), 0);
+    }
+    state.finish_done("gone", "/m/a.mp3".to_owned(), 1);
+    state.mark_imported(&["gone".to_owned()]);
+    state.clear_completed();
+
+    let effects = state.hydrate(vec![row("old"), row("running"), row("gone")], false);
+    assert_eq!(started(&effects), ["old"]);
+    let ids: Vec<_> = state
+        .snapshot()
+        .items
+        .into_iter()
+        .map(|item| item.id)
+        .collect();
+    assert_eq!(ids, ["old", "running"]);
 }
