@@ -23,6 +23,17 @@ fn chapters() -> Vec<DownloadChapter> {
         .collect()
 }
 
+/// The ids a transition asked to start.
+fn started(effects: &[Effect]) -> Vec<&str> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Start(id) => Some(id.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 fn split() -> EnqueueDownloadInput {
     EnqueueDownloadInput {
         url: URL.to_owned(),
@@ -116,4 +127,44 @@ fn a_failed_split_retries_with_the_same_chapters() {
         state.get("a").and_then(|item| item.chapters.clone()),
         Some(chapters())
     );
+}
+
+/// Every way a failed split starts again: one by one, all at once, and after a
+/// restart that finds two rows of one video.
+#[test]
+fn two_splits_of_one_video_never_run_together() {
+    let failed_twice = || {
+        let mut state = QueueState::new();
+        for id in ["a", "b"] {
+            state.enqueue(split(), id.to_owned(), 1);
+            state.finish_error(id, "yt_dlp_split_failed".to_owned(), 2);
+        }
+        state
+    };
+
+    let mut one_by_one = failed_twice();
+    let mut effects = one_by_one.retry("a", 3);
+    effects.extend(one_by_one.retry("b", 3));
+    assert_eq!(started(&effects), ["a"]);
+
+    let mut at_once = failed_twice();
+    assert_eq!(started(&at_once.retry_all_failed(3)), ["a"]);
+
+    let mut restarted = QueueState::new();
+    let rows = ["a", "b"].map(|id| {
+        let mut row = seed_item(id, URL, DownloadQueueStatus::Queued, 1);
+        row.chapters = Some(chapters());
+        row
+    });
+    assert_eq!(started(&restarted.hydrate(rows.to_vec(), false)), ["a"]);
+
+    // The other one waits without holding up the queue, then has its turn.
+    let song = EnqueueDownloadInput {
+        url: "https://example.com/song".to_owned(),
+        ..EnqueueDownloadInput::default()
+    };
+    assert_eq!(started(&at_once.enqueue(song, "c".to_owned(), 4)), ["c"]);
+    for mut state in [one_by_one, at_once, restarted] {
+        assert_eq!(started(&state.finish_split("a", chapters(), 5)), ["b"]);
+    }
 }

@@ -153,18 +153,8 @@ impl QueueState {
     /// `converting` counts: yt-dlp is still running, still using CPU, and its
     /// child is still ours to kill.
     fn active_count(&self) -> u32 {
-        u32::try_from(
-            self.items
-                .iter()
-                .filter(|item| {
-                    matches!(
-                        item.status,
-                        DownloadQueueStatus::Active | DownloadQueueStatus::Converting
-                    )
-                })
-                .count(),
-        )
-        .unwrap_or(u32::MAX)
+        u32::try_from(self.items.iter().filter(|item| holds_a_slot(item)).count())
+            .unwrap_or(u32::MAX)
     }
 
     fn find_mut(&mut self, id: &str) -> Option<&mut DownloadQueueItem> {
@@ -175,12 +165,7 @@ impl QueueState {
     fn running_ids(&self) -> Vec<String> {
         self.items
             .iter()
-            .filter(|item| {
-                matches!(
-                    item.status,
-                    DownloadQueueStatus::Active | DownloadQueueStatus::Converting
-                )
-            })
+            .filter(|item| holds_a_slot(item))
             .map(|item| item.id.clone())
             .collect()
     }
@@ -419,6 +404,18 @@ impl QueueState {
         vec![Effect::ForgetMany(removed), Effect::Broadcast]
     }
 
+    /// Whether `item` is a split of a video that another item is splitting now.
+    ///
+    /// Asked where downloads start, so it holds for every way one can: a retry,
+    /// the updater's retry and a restart do not go through `enqueue`. The item
+    /// waits for the other one instead of cutting into the same folder.
+    fn is_being_split(&self, item: &DownloadQueueItem) -> bool {
+        item.chapters.is_some()
+            && self.items.iter().any(|other| {
+                other.url == item.url && other.chapters.is_some() && holds_a_slot(other)
+            })
+    }
+
     /// Promote queued items while slots are free.
     fn pump(&mut self) -> Vec<Effect> {
         if self.paused || self.held {
@@ -435,7 +432,9 @@ impl QueueState {
             let Some(next) = self
                 .items
                 .iter()
-                .find(|item| item.status == DownloadQueueStatus::Queued)
+                .find(|item| {
+                    item.status == DownloadQueueStatus::Queued && !self.is_being_split(item)
+                })
                 .map(|item| item.id.clone())
             else {
                 break;
@@ -606,6 +605,14 @@ fn requeue(item: &mut DownloadQueueItem, now: i64) {
     item.batch_index = None;
     item.batch_source_title = None;
     item.batch_create_playlist = None;
+}
+
+/// Whether this item's download is running.
+fn holds_a_slot(item: &DownloadQueueItem) -> bool {
+    matches!(
+        item.status,
+        DownloadQueueStatus::Active | DownloadQueueStatus::Converting
+    )
 }
 
 /// Whether a status admits no further transition.
