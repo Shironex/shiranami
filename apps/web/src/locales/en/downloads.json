@@ -13,7 +13,7 @@
     "done": "Downloaded",
     "error": "Failed",
     "canceled": "Canceled",
-    "unimported": "Songs not in your library yet: {{count}}. The next start tries again."
+    "unimported": "Songs not in your library yet: {{count}}. Shiranami tries again when it next opens."
   },
   "action": {
     "cancel": "Cancel",

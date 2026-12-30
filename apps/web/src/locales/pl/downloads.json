@@ -13,7 +13,7 @@
     "done": "Pobrano",
     "error": "Niepowodzenie",
     "canceled": "Anulowano",
-    "unimported": "Utwory, których nie ma jeszcze w bibliotece: {{count}}. Kolejna próba przy następnym uruchomieniu."
+    "unimported": "Brakujące utwory: {{count}}. Shiranami spróbuje je dodać po następnym uruchomieniu."
   },
   "action": {
     "cancel": "Anuluj",
