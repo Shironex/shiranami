@@ -16,7 +16,7 @@
  * synthesized 440 Hz tone through `createMediaElementSource` → `AnalyserNode` on
  * both and asserts the difference.
  *
- * Three cases, all three load-bearing:
+ * Three cases for that, all three load-bearing:
  *
  *   1. guarded + crossOrigin=anonymous — the app's real configuration. Must
  *      produce energy: RMS at the theoretical level and an FFT peak on the tone.
@@ -28,6 +28,12 @@
  *      and be silent. This is the anti-vacuity control: if the probe ever stops
  *      being able to tell energy from silence, case 3 starts passing case 1's
  *      assertions and the run fails.
+ *
+ * Two more cases on the intact route cover playback speed, which the app applies
+ * the way `apps/web/src/lib/playbackSpeed.ts` does: `defaultPlaybackRate` before
+ * `src`, pitch not preserved. The tone must reach the graph at full energy with
+ * its pitch moved by exactly the rate. An engine that corrects the pitch anyway,
+ * or resets the rate on load, fails here.
  *
  * A canary that cannot die is not a canary — the same discipline D7 applies to
  * the contract-drift guard's `--prove` mode (R17).
@@ -78,6 +84,9 @@ const FFT_SIZE = 2048;
  */
 const RMS_FLOOR = 0.15;
 
+/** The slowest and the fastest speed the app offers. */
+const SPEEDS = [0.7, 1.3];
+
 /** How close the FFT peak must sit to the tone, in bins. */
 const PEAK_TOLERANCE_BINS = 2;
 
@@ -87,9 +96,10 @@ const SILENCE_CEILING = 0.005;
 /**
  * Runs in the page. Plays `url` through the same graph shape
  * `apps/web/src/lib/audioAnalyser.ts` builds — element → MediaElementSource →
- * AnalyserNode → destination — and reports what the analyser saw.
+ * AnalyserNode → destination — and reports what the analyser saw. The last hop is
+ * muted, so a run on a desk makes no sound.
  */
-async function probe({ url, anonymous, sampleMs, fftSize }) {
+async function probe({ url, anonymous, sampleMs, fftSize, speed = 1 }) {
   const AudioCtx = window.AudioContext ?? window.webkitAudioContext;
   const ctx = new AudioCtx();
   try {
@@ -110,6 +120,10 @@ async function probe({ url, anonymous, sampleMs, fftSize }) {
     mediaError = el.error ? el.error.code : -1;
   });
 
+  if (speed !== 1) {
+    el.preservesPitch = false;
+    el.defaultPlaybackRate = speed;
+  }
   el.src = url;
 
   const source = ctx.createMediaElementSource(el);
@@ -117,7 +131,10 @@ async function probe({ url, anonymous, sampleMs, fftSize }) {
   analyser.fftSize = fftSize;
   analyser.smoothingTimeConstant = 0;
   source.connect(analyser);
-  analyser.connect(ctx.destination);
+  const mute = ctx.createGain();
+  mute.gain.value = 0;
+  analyser.connect(mute);
+  mute.connect(ctx.destination);
 
   let playRejected = null;
   try {
@@ -245,7 +262,7 @@ function check(failures, engine, label, condition, message) {
 }
 
 function evaluateEngine(engine, handshake, results, failures) {
-  const { guarded, strippedAnonymous, strippedPlain } = results;
+  const { guarded, strippedAnonymous, strippedPlain, speeds } = results;
   const tolerance = PEAK_TOLERANCE_BINS * guarded.binWidthHz;
 
   // Case 1 — the app's real configuration must produce energy.
@@ -284,6 +301,25 @@ function evaluateEngine(engine, handshake, results, failures) {
     Math.abs(guarded.peakHz - handshake.toneHz) <= tolerance,
     `FFT peak at ${guarded.peakHz.toFixed(1)} Hz is more than ${tolerance.toFixed(1)} Hz from the ${String(handshake.toneHz)} Hz tone`
   );
+
+  for (const { speed, result } of speeds) {
+    const label = `guarded at ${String(speed)}x`;
+    const expectedHz = handshake.toneHz * speed;
+    check(
+      failures,
+      engine,
+      label,
+      result.rms >= RMS_FLOOR,
+      `RMS ${result.rms.toFixed(4)} is below the ${String(RMS_FLOOR)} floor`
+    );
+    check(
+      failures,
+      engine,
+      label,
+      Math.abs(result.peakHz - expectedHz) <= tolerance,
+      `FFT peak at ${result.peakHz.toFixed(1)} Hz, expected ${expectedHz.toFixed(1)} Hz: the pitch did not follow the speed`
+    );
+  }
 
   // Case 2 — Spike A shape 2a. crossOrigin=anonymous turns a missing header into
   // a loud failure, which is the whole reason the decks set the attribute.
@@ -354,7 +390,18 @@ async function runEngine(engine, handshake, pageOrigin) {
     await page.click('#gesture');
 
     const shared = { sampleMs: SAMPLE_MS, fftSize: FFT_SIZE };
+    const speeds = [];
+    for (const speed of SPEEDS) {
+      const result = await page.evaluate(probe, {
+        ...shared,
+        url: handshake.guardedAudioUrl,
+        anonymous: true,
+        speed,
+      });
+      speeds.push({ speed, result });
+    }
     return {
+      speeds,
       guarded: await page.evaluate(probe, {
         ...shared,
         url: handshake.guardedAudioUrl,
@@ -389,6 +436,9 @@ try {
     const results = await runEngine(engine, harness.handshake, pageServer.origin);
     console.log(`  ${engine}`);
     console.log(formatCase('guarded+anonymous', results.guarded));
+    for (const { speed, result } of results.speeds) {
+      console.log(formatCase(`guarded at ${String(speed)}x`, result));
+    }
     console.log(formatCase('stripped+anonymous', results.strippedAnonymous));
     console.log(formatCase('stripped+plain', results.strippedPlain));
     evaluateEngine(engine, harness.handshake, results, failures);
@@ -406,4 +456,6 @@ if (failures.length > 0) {
   process.exit(1);
 }
 
-console.log('\nanalyser canary passed: energy with the CORS header, silence without it.');
+console.log(
+  '\nanalyser canary passed: energy with the CORS header (pitch following speed), silence without it.'
+);
