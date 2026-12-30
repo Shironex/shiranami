@@ -4,6 +4,7 @@
 mod support;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use shiranami_core::models::{DownloadChapter, DownloadQueueStatus, EnqueueDownloadInput};
 use shiranami_downloader::queue::{Effect, QueueState};
@@ -167,4 +168,29 @@ fn two_splits_of_one_video_never_run_together() {
     for mut state in [one_by_one, at_once, restarted] {
         assert_eq!(started(&state.finish_split("a", chapters(), 5)), ["b"]);
     }
+}
+
+#[tokio::test]
+async fn closing_the_app_stops_a_split_and_keeps_its_row_for_the_next_start() {
+    let persistence = Arc::new(FakePersistence::empty());
+    let runner = Arc::new(ControllableRunner::default());
+    let queue = queue(
+        Arc::clone(&persistence),
+        Arc::clone(&runner),
+        Arc::new(RecordingSink::default()),
+    );
+    queue.enqueue(split()).await;
+    runner.wait_for(1).await;
+
+    assert!(
+        !queue.shut_down(Duration::from_millis(20)).await,
+        "it waits, but not for ever"
+    );
+    assert!(runner.all_cancelled());
+    runner.with(0, support::Run::cancelled);
+    assert!(queue.shut_down(Duration::from_secs(2)).await);
+
+    let calls = persistence.calls();
+    assert_eq!(calls.upserted.len(), 1);
+    assert!(calls.removed.is_empty(), "a cancel would have dropped it");
 }

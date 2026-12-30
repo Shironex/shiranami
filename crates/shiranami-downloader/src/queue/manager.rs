@@ -18,6 +18,7 @@
 
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -84,6 +85,8 @@ pub struct DownloadQueue {
     settled: Notify,
     /// Set once by the composition root, when automatic updates are wired.
     failures: Mutex<Option<Arc<dyn FailureObserver>>>,
+    /// Set for good by [`Self::shut_down`].
+    closing: AtomicBool,
 }
 
 impl DownloadQueue {
@@ -109,6 +112,7 @@ impl DownloadQueue {
             throttle: Throttle::new(),
             settled: Notify::new(),
             failures: Mutex::new(None),
+            closing: AtomicBool::new(false),
         })
     }
 
@@ -157,6 +161,27 @@ impl DownloadQueue {
     /// [`Self::hold`]: without it, a queued item can start the moment another
     /// finishes and the queue may never be idle at all.
     pub async fn wait_until_idle(&self, limit: Duration) -> bool {
+        self.wait_until(limit, || self.is_idle()).await
+    }
+
+    /// Stop every running download, because the app is closing.
+    ///
+    /// The process ends without running a destructor, so without this yt-dlp
+    /// would go on alone and its half of a mix would stay in the temporary
+    /// folder. The rows are not touched: the downloads start again next time.
+    ///
+    /// Returns whether all of them stopped within `limit`.
+    pub async fn shut_down(&self, limit: Duration) -> bool {
+        self.closing.store(true, Ordering::SeqCst);
+        for token in lock(&self.tokens).values() {
+            token.cancel();
+        }
+        self.wait_until(limit, || lock(&self.tokens).is_empty())
+            .await
+    }
+
+    /// Wait for `condition`, looking again whenever a download settles.
+    async fn wait_until(&self, limit: Duration, condition: impl Fn() -> bool) -> bool {
         tokio::time::timeout(limit, async {
             loop {
                 // Registered before the check, so a download settling between
@@ -165,7 +190,7 @@ impl DownloadQueue {
                 tokio::pin!(settled);
                 settled.as_mut().enable();
 
-                if self.is_idle() {
+                if condition() {
                     return;
                 }
                 settled.await;
@@ -367,6 +392,9 @@ impl DownloadQueue {
 
         let token = CancellationToken::new();
         lock(&self.tokens).insert(id.clone(), token.clone());
+        if self.closing.load(Ordering::SeqCst) {
+            token.cancel();
+        }
 
         let request = DownloadRequest {
             url: url.clone(),
@@ -394,6 +422,11 @@ impl DownloadQueue {
         };
 
         lock(&self.tokens).remove(&id);
+        if outcome.is_err() && self.closing.load(Ordering::SeqCst) {
+            // Stopped by `shut_down`, not by the user: the row stays as it is.
+            self.settled.notify_waiters();
+            return;
+        }
 
         let mut failure = None;
         let effects = {
