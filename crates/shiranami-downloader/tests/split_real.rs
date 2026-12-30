@@ -1,6 +1,7 @@
 //! Splitting against the real yt-dlp and ffmpeg, when the app installed them.
 //!
-//! Skipped otherwise, like `real_ytdlp.rs`. No network: the "video" is a tone
+//! Skipped otherwise, like `real_ytdlp.rs`, unless [`TOOLS_DIR`] says where the
+//! tools are: then anything missing is a failure. No network: the "video" is a tone
 //! generated here, handed to yt-dlp as already-extracted metadata, and
 //! SponsorBlock is a loopback server. Everything after that is the real thing.
 
@@ -22,8 +23,25 @@ use shiranami_downloader::spawn::{
 };
 use tokio_util::sync::CancellationToken;
 
-/// The folder the app installed both tools in.
+/// A folder holding yt-dlp, ffmpeg and ffprobe, named as the app names them.
+///
+/// A test that skips can rot unnoticed. Setting this turns the skip into a
+/// failure, which is how a machine that is meant to run these proves it does.
+const TOOLS_DIR: &str = "SHIRANAMI_TEST_TOOLS_DIR";
+
+/// The folder both tools are in, or `None` to skip.
 fn installed() -> Option<PathBuf> {
+    if let Some(bin) = std::env::var_os(TOOLS_DIR).map(PathBuf::from) {
+        for tool in tools(&bin) {
+            assert!(
+                tool.is_file(),
+                "{TOOLS_DIR} is set, but there is no {}",
+                tool.display()
+            );
+        }
+        return Some(bin);
+    }
+
     let found = [
         shiranami_core::paths::dirs::data_dir(),
         shiranami_core::paths::dirs::legacy_data_dir(),
@@ -31,19 +49,19 @@ fn installed() -> Option<PathBuf> {
     .into_iter()
     .flatten()
     .map(|data| layout::bin_dir(&data))
-    .find(|bin| {
-        [
-            layout::yt_dlp_path(bin, Platform::HOST),
-            layout::ffmpeg_path(bin, Platform::HOST),
-            layout::ffprobe_path(bin, Platform::HOST),
-        ]
-        .iter()
-        .all(|tool| tool.is_file())
-    });
+    .find(|bin| tools(bin).iter().all(|tool| tool.is_file()));
     if found.is_none() {
         eprintln!("skipping: yt-dlp and ffmpeg are not installed through the app");
     }
     found
+}
+
+fn tools(bin: &Path) -> [PathBuf; 3] {
+    [
+        layout::yt_dlp_path(bin, Platform::HOST),
+        layout::ffmpeg_path(bin, Platform::HOST),
+        layout::ffprobe_path(bin, Platform::HOST),
+    ]
 }
 
 /// Runs the real tools, but points yt-dlp at local files instead of a site.
@@ -142,6 +160,10 @@ impl Scene {
     }
 
     fn runner(&self, sponsorblock: String) -> YtDlpDownloader {
+        self.runner_with(sponsorblock, self.bin.clone())
+    }
+
+    fn runner_with(&self, sponsorblock: String, ffmpeg: PathBuf) -> YtDlpDownloader {
         let info = self.temp.path().join("info.json");
         let file = |name: &str| format!("file://{}", self.at(name).replace('\\', "/"));
         std::fs::write(
@@ -166,7 +188,7 @@ impl Scene {
         YtDlpDownloader::new(
             Arc::new(Offline { info, sponsorblock }),
             layout::yt_dlp_path(&self.bin, Platform::HOST),
-            FfmpegAvailability::Managed(self.bin.clone()),
+            FfmpegAvailability::Managed(ffmpeg),
             Vec::new(),
         )
     }
@@ -321,4 +343,21 @@ async fn a_broken_service_still_gives_every_song() {
         assert_lasts(path_of(&songs[0]), 20.0);
         assert!(!service.paths().is_empty(), "it was asked");
     }
+}
+
+/// The one thing on offer without the app's own ffmpeg has to work.
+#[tokio::test]
+async fn without_ffmpeg_one_file_still_downloads() {
+    let Some(bin) = installed() else { return };
+    let scene = Scene::new(bin, 30).await;
+    let nothing_here = scene.temp.path().join("bin");
+    let path = scene
+        .runner_with("http://127.0.0.1:9".to_owned(), nothing_here)
+        .download(&scene.request(true), &Quiet, &CancellationToken::new())
+        .await
+        .expect("downloaded");
+    assert_eq!(path.file_name().expect("a name"), "My Mix.webm");
+    let source = std::fs::metadata(scene.at("mix.webm")).expect("the source");
+    let written = std::fs::metadata(&path).expect("written");
+    assert_eq!(written.len(), source.len(), "untouched");
 }
