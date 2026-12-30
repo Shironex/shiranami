@@ -19,13 +19,20 @@ describe('createImpulse', () => {
     let gain = 0;
     let weight = 0;
     for (let hz = 60; hz < 7000; hz *= 1.03) {
-      const step = (2 * Math.PI * hz) / rate;
+      // One turn of a phasor per sample: a sine per sample takes seconds.
+      const turnRe = Math.cos((2 * Math.PI * hz) / rate);
+      const turnIm = Math.sin((2 * Math.PI * hz) / rate);
+      let phaseRe = 1;
+      let phaseIm = 0;
       let re = 0;
       let im = 0;
-      samples.forEach((value, i) => {
-        re += value * Math.cos(step * i);
-        im += value * Math.sin(step * i);
-      });
+      for (const value of samples) {
+        re += value * phaseRe;
+        im += value * phaseIm;
+        const next = phaseRe * turnRe - phaseIm * turnIm;
+        phaseIm = phaseRe * turnIm + phaseIm * turnRe;
+        phaseRe = next;
+      }
       // Log-spaced probes, so each stands for a band as wide as its frequency.
       const share = hz / (1 + (hz / 500) ** 2);
       gain += share * (re * re + im * im);
