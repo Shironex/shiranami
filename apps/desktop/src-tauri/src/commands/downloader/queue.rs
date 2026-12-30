@@ -245,3 +245,7 @@ fn validate_chapters(chapters: &[DownloadChapter]) -> CommandResult<()> {
 #[cfg(test)]
 #[path = "queue_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "queue_split_tests.rs"]
+mod split_tests;
