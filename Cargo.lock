@@ -5390,6 +5390,7 @@ dependencies = [
  "sha2 0.10.9",
  "shiranami-core",
  "shiranami-db",
+ "shiranami-metadata",
  "shiranami-net",
  "sqlx",
  "tempfile",

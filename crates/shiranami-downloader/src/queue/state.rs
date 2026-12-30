@@ -45,7 +45,8 @@
 //! ```
 
 use shiranami_core::models::{
-    DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus, EnqueueDownloadInput,
+    DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus,
+    EnqueueDownloadInput,
 };
 
 /// How many downloads run at once. v1's value.
@@ -486,6 +487,37 @@ impl QueueState {
         effects
     }
 
+    /// A split finished and wrote these songs.
+    ///
+    /// The item's own `file_path` stays empty: there is no single file. The row
+    /// is kept until the songs are imported, for the same reason as
+    /// [`Self::finish_done`].
+    pub fn finish_split(&mut self, id: &str, songs: Vec<DownloadChapter>, now: i64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+
+        if let Some(item) = self.find_mut(id) {
+            item.status = DownloadQueueStatus::Done;
+            item.chapters = Some(songs);
+            item.progress = 100.0;
+            item.finished_at = Some(now);
+            effects.push(Effect::Persist(Box::new(item.clone())));
+        }
+
+        effects.push(Effect::Broadcast);
+        effects.extend(self.pump());
+        effects
+    }
+
+    /// A split of this URL that has not finished yet.
+    ///
+    /// Two of them would cut into the same folder at once.
+    pub fn unfinished_split(&self, url: &str) -> Option<&str> {
+        self.items
+            .iter()
+            .find(|item| item.url == url && item.chapters.is_some() && !is_terminal(item.status))
+            .map(|item| item.id.as_str())
+    }
+
     /// A download failed.
     ///
     /// The persisted row is dropped: `error` carries no resume action, and
@@ -542,14 +574,22 @@ impl QueueState {
     /// "converting" — so it flushes immediately rather than waiting for the
     /// progress throttle. v1 made the same distinction, and it is the reason a
     /// download appears to finish promptly rather than up to 250 ms late.
-    pub fn on_converting(&mut self, id: &str) -> Vec<Effect> {
+    ///
+    /// Cutting a mix into songs reports `progress` many times over, and those
+    /// after the first are coalesced like any other progress.
+    pub fn on_converting(&mut self, id: &str, progress: f64) -> Vec<Effect> {
         let Some(item) = self.find_mut(id) else {
             return Vec::new();
         };
 
+        let started = item.status != DownloadQueueStatus::Converting;
         item.status = DownloadQueueStatus::Converting;
-        item.progress = 100.0;
-        vec![Effect::Broadcast]
+        item.progress = progress;
+        if started {
+            vec![Effect::Broadcast]
+        } else {
+            vec![Effect::BroadcastProgress]
+        }
     }
 }
 

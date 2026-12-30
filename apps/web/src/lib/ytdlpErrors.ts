@@ -14,6 +14,8 @@ const YT_DLP_ERROR_KEYS = new Set([
   'yt_dlp_age_restricted',
   'yt_dlp_video_unavailable',
   'yt_dlp_no_audio_format',
+  'yt_dlp_split_needs_ffmpeg',
+  'yt_dlp_split_failed',
 ]);
 
 /**

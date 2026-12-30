@@ -61,6 +61,8 @@
   "yt_dlp_age_restricted": "This video is age-restricted. YouTube requires sign-in cookies to play or download it (not yet supported).",
   "yt_dlp_video_unavailable": "This video is unavailable (it may be region-locked, private, or removed).",
   "yt_dlp_no_audio_format": "No compatible audio format is available for this video.",
+  "yt_dlp_split_needs_ffmpeg": "Splitting a video into songs needs ffmpeg. Install it in Settings, then try again.",
+  "yt_dlp_split_failed": "The songs could not be cut or saved. Check that there is free space in the downloads folder, then try again.",
   "added1Track": "Added 1 track to library",
   "failedAddTrack": "Failed to add track",
   "failedScanFolder": "Failed to scan folder",

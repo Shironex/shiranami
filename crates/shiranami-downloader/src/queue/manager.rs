@@ -22,7 +22,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use shiranami_core::models::{
-    DownloadProgress, DownloadProgressStatus, DownloadQueueSnapshot, EnqueueDownloadInput,
+    DownloadChapter, DownloadProgress, DownloadProgressStatus, DownloadQueueSnapshot,
+    EnqueueDownloadInput,
 };
 use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
@@ -48,6 +49,14 @@ pub trait DownloadDirectory: Send + Sync {
     /// out of `start()`, which left the item wedged in `active` forever with
     /// its concurrency slot held; here it settles the item as `error`.
     fn resolve(&self) -> crate::Result<PathBuf>;
+
+    /// Whether the user wants the parts that are not music left out.
+    ///
+    /// Read when a download starts, so the switch applies to queued items too.
+    /// `true` allows contacting SponsorBlock; the default does not.
+    fn cut_talk(&self) -> bool {
+        false
+    }
 }
 
 /// Told when a download settles as failed.
@@ -203,10 +212,19 @@ impl DownloadQueue {
     ///
     /// Returns the new item's id. The id is a v4 UUID minted here rather than
     /// by SQLite, as every v1 handler did — the renderer's `z.string().uuid()`
-    /// guards depend on it.
+    /// guards depend on it. Asking for a split that is already waiting or
+    /// running returns that one's id.
     pub async fn enqueue(self: &Arc<Self>, input: EnqueueDownloadInput) -> String {
         let id = uuid::Uuid::new_v4().to_string();
-        let effects = lock(&self.state).enqueue(input, id.clone(), now_ms());
+        let effects = {
+            let mut state = lock(&self.state);
+            if input.chapters.is_some()
+                && let Some(running) = state.unfinished_split(&input.url)
+            {
+                return running.to_owned();
+            }
+            state.enqueue(input, id.clone(), now_ms())
+        };
         self.apply(effects).await;
         id
     }
@@ -326,9 +344,10 @@ impl DownloadQueue {
 
     /// Run one download to its terminal state.
     async fn run_download(self: &Arc<Self>, id: String) {
-        let Some(url) = lock(&self.state).get(&id).map(|item| item.url.clone()) else {
+        let Some(item) = lock(&self.state).get(&id).cloned() else {
             return;
         };
+        let url = item.url;
 
         let download_dir = match self.directory.resolve() {
             Ok(dir) => dir,
@@ -352,13 +371,27 @@ impl DownloadQueue {
         let request = DownloadRequest {
             url: url.clone(),
             download_dir,
+            title: item.title,
+            youtube_id: item.youtube_id,
+            cut_talk: self.directory.cut_talk(),
         };
         let observer = QueueObserver {
             queue: Arc::clone(self),
             id: id.clone(),
         };
 
-        let outcome = self.runner.download(&request, &observer, &token).await;
+        let outcome = match &item.chapters {
+            Some(chapters) => self
+                .runner
+                .download_chapters(&request, chapters, &observer, &token)
+                .await
+                .map(Written::Songs),
+            None => self
+                .runner
+                .download(&request, &observer, &token)
+                .await
+                .map(Written::File),
+        };
 
         lock(&self.tokens).remove(&id);
 
@@ -366,7 +399,10 @@ impl DownloadQueue {
         let effects = {
             let mut state = lock(&self.state);
             match outcome {
-                Ok(path) => state.finish_done(&id, path.to_string_lossy().into_owned(), now_ms()),
+                Ok(Written::File(path)) => {
+                    state.finish_done(&id, path.to_string_lossy().into_owned(), now_ms())
+                }
+                Ok(Written::Songs(songs)) => state.finish_split(&id, songs, now_ms()),
                 Err(DownloadFailure::Cancelled) => state.finish_cancelled(&id, now_ms()),
                 Err(DownloadFailure::Failed(error)) => {
                     tracing::error!(id, url, %error, "download item failed");
@@ -389,6 +425,14 @@ impl DownloadQueue {
     }
 }
 
+/// What a finished download left on disk.
+enum Written {
+    /// One file.
+    File(PathBuf),
+    /// The songs of a split, each with its path.
+    Songs(Vec<DownloadChapter>),
+}
+
 /// Routes one download's progress into the queue's state.
 ///
 /// Progress transitions produce only broadcast effects — never a persistence
@@ -405,7 +449,9 @@ impl DownloadProgressSink for QueueObserver {
             DownloadProgressStatus::Downloading => {
                 lock(&self.queue.state).on_progress(&self.id, event.progress)
             }
-            DownloadProgressStatus::Converting => lock(&self.queue.state).on_converting(&self.id),
+            DownloadProgressStatus::Converting => {
+                lock(&self.queue.state).on_converting(&self.id, event.progress)
+            }
             // `done` and `error` are settled by the runner's return value, not
             // by a progress event. v1 said the same in a comment; here the
             // types say it.

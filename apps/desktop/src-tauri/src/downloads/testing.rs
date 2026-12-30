@@ -298,6 +298,16 @@ impl DownloadRunner for StalledRunner {
         cancel.cancelled().await;
         Err(DownloadFailure::Cancelled)
     }
+
+    async fn download_chapters(
+        &self,
+        _request: &DownloadRequest,
+        _chapters: &[shiranami_core::models::DownloadChapter],
+        _progress: &dyn DownloadProgressSink,
+        _cancel: &CancellationToken,
+    ) -> Result<Vec<shiranami_core::models::DownloadChapter>, DownloadFailure> {
+        Err(DownloadFailure::Cancelled)
+    }
 }
 
 /// A `DownloadProgressSink` that keeps every tick.

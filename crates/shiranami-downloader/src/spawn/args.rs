@@ -57,7 +57,7 @@ pub fn append_url_arg(args: &[String], url: &str) -> Result<Vec<String>> {
 }
 
 /// Turn `&str` literals into the owned argv every builder returns.
-fn owned(args: &[&str]) -> Vec<String> {
+pub(crate) fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| (*arg).to_owned()).collect()
 }
 

@@ -32,6 +32,8 @@ doc = false
 shiranami-core.workspace = true
 shiranami-net.workspace = true
 shiranami-db.workspace = true
+# One word list: which words before a dash name no artist.
+shiranami-metadata.workspace = true
 
 async-trait = { workspace = true }
 regex = { workspace = true }

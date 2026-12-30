@@ -40,6 +40,7 @@
 #![warn(missing_docs)]
 
 pub mod bin;
+pub mod chapters;
 pub mod download;
 pub mod error;
 pub mod extract;
@@ -47,6 +48,7 @@ pub mod location;
 pub mod queue;
 pub mod search;
 pub mod spawn;
+pub mod split;
 pub mod update;
 
 pub use error::{DownloaderError, Result};
