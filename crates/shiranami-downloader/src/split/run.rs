@@ -157,8 +157,9 @@ async fn fetch(
         pull(downloader, &request.url, argv, &print_to, progress, cancel).await
     };
 
-    let mut line = run(request.cut_talk).await?;
-    if line.is_none() && request.cut_talk {
+    let mark_talk = request.cut_talk && downloader.sponsorblock.is_well();
+    let mut line = run(mark_talk).await?;
+    if line.is_none() && mark_talk {
         line = run(false).await?;
     }
 

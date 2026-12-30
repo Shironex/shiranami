@@ -1,18 +1,25 @@
 //! Running yt-dlp inside a work folder, and doing without SponsorBlock when it
 //! is unwell.
 //!
-//! Leaving talk out must never cost the user the download. yt-dlp does not make
-//! that easy, so three answers of its are read here (seen with 2026.07.04):
+//! Leaving talk out must never cost the user the download, nor much time.
+//! yt-dlp does not make that easy, so three answers of its are read here (seen
+//! with 2026.07.04):
 //!
 //! - the service cannot be reached: the file is written and its path printed,
 //!   but the exit status is 1. The printed line is believed, not the status;
-//! - the service answers with something that is not JSON: yt-dlp crashes before
-//!   it downloads anything. The caller is told to try again without it;
-//! - anything else is an ordinary failure.
+//! - the service answers with something that is not JSON: yt-dlp crashes while
+//!   asking, before it downloads anything. The caller is told to try again
+//!   without it;
+//! - anything else is an ordinary failure, whoever was asked before it.
+//!
+//! After either of the first two [`SponsorBlock`] is left alone for a while. A
+//! service that hangs costs a download half a minute, so not every one of them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
+use shiranami_core::sync::lock_or_recover as lock;
 use tokio_util::sync::CancellationToken;
 
 use crate::bin::install::remove_quietly;
@@ -24,8 +31,37 @@ use crate::spawn::{ProcessSpec, classify, mix_args};
 use crate::split::publish::publish;
 use crate::split::staging::Staging;
 
-/// What yt-dlp prints before it asks SponsorBlock.
-const ASKING: &str = "[SponsorBlock]";
+/// What yt-dlp prints right before it asks SponsorBlock. The next thing it
+/// prints, whatever the answer, starts differently.
+const ASKING: &str = "[SponsorBlock] Fetching";
+
+/// What yt-dlp says when SponsorBlock did not answer.
+const NO_ANSWER: &str = "Unable to communicate with SponsorBlock";
+
+/// How long SponsorBlock is not asked after it failed.
+const LEFT_ALONE_FOR: Duration = Duration::from_secs(15 * 60);
+
+/// Whether SponsorBlock is worth asking.
+#[derive(Default)]
+pub(crate) struct SponsorBlock {
+    failed_at: Mutex<Option<Instant>>,
+}
+
+impl SponsorBlock {
+    /// False for a while after it failed.
+    pub(crate) fn is_well(&self) -> bool {
+        self.is_well_at(Instant::now())
+    }
+
+    fn is_well_at(&self, now: Instant) -> bool {
+        lock(&self.failed_at).is_none_or(|at| now.duration_since(at) >= LEFT_ALONE_FOR)
+    }
+
+    fn failed(&self) {
+        tracing::warn!("SponsorBlock did not answer; not asking it again for a while");
+        *lock(&self.failed_at) = Some(Instant::now());
+    }
+}
 
 /// Run `argv` and return the last line it printed to `print_to`.
 ///
@@ -62,22 +98,25 @@ pub(crate) async fn pull(
         }
     };
     let said = format!("{}\n{}", output.stdout, output.stderr);
+    // Nothing after the question: it never got to the download, or even to
+    // choosing a format.
+    let died_asking = output
+        .stdout
+        .lines()
+        .rfind(|line| !line.trim().is_empty())
+        .is_some_and(|line| line.starts_with(ASKING));
+    if output.code != 0 && (died_asking || said.contains(NO_ANSWER)) {
+        downloader.sponsorblock.failed();
+    }
 
     if printed.is_some() {
-        if output.code != 0 {
-            tracing::warn!(
-                url,
-                tail = classify::tail_output(&said),
-                "downloaded, but SponsorBlock could not be asked"
-            );
-        }
         return Ok(printed);
     }
-    if output.stdout.contains(ASKING) {
+    if died_asking {
         tracing::warn!(
             url,
             tail = classify::tail_output(&said),
-            "yt-dlp stopped after asking SponsorBlock; trying without it"
+            "yt-dlp stopped while asking SponsorBlock; trying without it"
         );
         return Ok(None);
     }
@@ -141,4 +180,20 @@ pub(crate) async fn without_talk(
 pub(crate) fn staged(staging: &Staging, printed: &str) -> Option<PathBuf> {
     let path = staging.path().join(Path::new(printed).file_name()?);
     path.is_file().then_some(path)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn it_is_left_alone_for_a_quarter_of_an_hour_after_failing() {
+        let service = SponsorBlock::default();
+        assert!(service.is_well());
+
+        service.failed();
+        let now = Instant::now();
+        assert!(!service.is_well_at(now + Duration::from_secs(14 * 60)));
+        assert!(service.is_well_at(now + LEFT_ALONE_FOR));
+    }
 }

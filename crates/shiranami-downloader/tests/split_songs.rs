@@ -302,3 +302,53 @@ async fn an_unwell_service_never_costs_the_download() {
         assert!(path.is_file() && path.starts_with(bench.downloads()));
     }
 }
+
+/// One slow or broken answer is enough: the downloads after it do not ask.
+#[tokio::test]
+async fn a_service_that_failed_once_is_left_alone() {
+    for service in [Service::Unreachable, Service::Nonsense] {
+        let bench = Bench::new(Tools {
+            service,
+            ..Tools::default()
+        });
+        let cancel = CancellationToken::new();
+        let runner = bench.runner();
+        let request = bench.request("Mix", true);
+        for _ in 0..3 {
+            runner
+                .download_chapters(&request, &chapters(&["a", "b"]), &bench.events, &cancel)
+                .await
+                .expect("split");
+            runner
+                .download(&request, &bench.events, &cancel)
+                .await
+                .expect("downloaded");
+        }
+        assert_eq!(asked(&bench.tools.runs()), 1);
+    }
+}
+
+/// A failure after SponsorBlock answered is not its fault, and trying again
+/// without it would download a whole mix a second time.
+#[tokio::test]
+async fn a_later_failure_is_not_blamed_on_the_service() {
+    let bench = Bench::new(Tools {
+        service: Service::AnswersThenRefused,
+        ..Tools::default()
+    });
+    let cancel = CancellationToken::new();
+    let runner = bench.runner();
+    let request = bench.request("Mix", true);
+    for asked_before in 0..2 {
+        assert_eq!(asked(&bench.tools.runs()), asked_before * 2, "still asked");
+        runner
+            .download_chapters(&request, &chapters(&["a", "b"]), &bench.events, &cancel)
+            .await
+            .expect_err("refused");
+        runner
+            .download(&request, &bench.events, &cancel)
+            .await
+            .expect_err("refused");
+    }
+    assert_eq!(bench.tools.runs().len(), 4, "one run each, none repeated");
+}

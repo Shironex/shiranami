@@ -24,6 +24,8 @@ pub(crate) enum Service {
     Unreachable,
     /// Answers nonsense: yt-dlp dies before it downloads.
     Nonsense,
+    /// Answers, and then the site refuses the download itself.
+    AnswersThenRefused,
 }
 
 /// Pretends to be both tools.
@@ -67,13 +69,21 @@ impl Tools {
             argv.get(at + 1).cloned()
         };
         let asks = argv.iter().any(|arg| arg.starts_with("--sponsorblock-"));
+        let asking = "[SponsorBlock] Fetching SponsorBlock segments\n";
+        let died = |stdout: String, stderr: &str| ProcessOutput {
+            stdout,
+            stderr: stderr.to_owned(),
+            code: 1,
+            truncated: false,
+        };
         if asks && self.service == Service::Nonsense {
-            return ProcessOutput {
-                stdout: "[SponsorBlock] Fetching SponsorBlock segments\n".to_owned(),
-                stderr: "Traceback: JSONDecodeError".to_owned(),
-                code: 1,
-                truncated: false,
-            };
+            return died(asking.to_owned(), "Traceback: JSONDecodeError");
+        }
+        if asks && self.service == Service::AnswersThenRefused {
+            return died(
+                format!("{asking}[info] dQw4w9WgXcQ: Downloading 1 format(s): 251\n"),
+                "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+            );
         }
 
         let at = argv
@@ -101,10 +111,13 @@ impl Tools {
         };
         std::fs::write(print_to, format!("{printed}\n")).expect("print");
 
-        ProcessOutput {
-            code: i32::from(asks && self.service == Service::Unreachable),
-            ..ProcessOutput::default()
+        if asks && self.service == Service::Unreachable {
+            return died(
+                format!("{asking}[download] Destination: x.webm\n"),
+                "ERROR: Preprocessing: Unable to communicate with SponsorBlock API: timed out",
+            );
         }
+        ProcessOutput::default()
     }
 }
 

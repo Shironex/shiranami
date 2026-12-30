@@ -24,6 +24,14 @@ use crate::split::tags::SongTags;
 /// which marks an opening that is usually music.
 pub const NOT_MUSIC: &str = "music_offtopic,sponsor,selfpromo,interaction,intro,outro";
 
+/// What a run that asks SponsorBlock gets on top, to give up on it sooner.
+///
+/// yt-dlp waits this many seconds for an answer, 20 by default, and tries four
+/// times. It has no setting for SponsorBlock alone. This one holds for the whole
+/// run, so it is still long enough for a slow link, and the number of tries,
+/// which reading the video needs too, stays as it is.
+const GIVE_UP_SOONER: [&str; 2] = ["--socket-timeout", "8"];
+
 /// The fields a lookup reads, one JSON object per video.
 const LOOKUP_FIELDS: &str = "%(.{id,duration,chapters})j";
 
@@ -67,10 +75,9 @@ pub fn download_without_talk(
     let mut argv = crate::spawn::args::download(url, output_template, print_to, ffmpeg)?;
     // Before the `--` that guards the URL.
     let at = argv.len().saturating_sub(2);
-    argv.splice(
-        at..at,
-        owned(&["--no-playlist", "--sponsorblock-remove", NOT_MUSIC]),
-    );
+    let mut added = owned(&["--no-playlist", "--sponsorblock-remove", NOT_MUSIC]);
+    added.extend(owned(&GIVE_UP_SOONER));
+    argv.splice(at..at, added);
     Ok(argv)
 }
 
@@ -106,6 +113,7 @@ pub fn source(
     ]));
     if mark_talk {
         argv.extend(owned(&["--sponsorblock-mark", NOT_MUSIC]));
+        argv.extend(owned(&GIVE_UP_SOONER));
     }
     argv.extend(owned(&["--print-to-file", SOURCE_FIELDS]));
     argv.push(print_to.to_string_lossy().into_owned());
@@ -261,6 +269,8 @@ mod tests {
                 "--no-playlist",
                 "--sponsorblock-remove",
                 NOT_MUSIC,
+                "--socket-timeout",
+                "8",
                 "--",
                 URL
             ]

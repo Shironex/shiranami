@@ -121,6 +121,7 @@ pub struct YtDlpDownloader {
     pub(crate) processes: std::sync::Arc<dyn ProcessRunner>,
     pub(crate) yt_dlp_path: PathBuf,
     pub(crate) ffmpeg: FfmpegAvailability,
+    pub(crate) sponsorblock: pull::SponsorBlock,
     /// The first binary of each swap that must not be pending.
     swap_guards: Vec<PathBuf>,
 }
@@ -141,6 +142,7 @@ impl YtDlpDownloader {
             processes,
             yt_dlp_path,
             ffmpeg,
+            sponsorblock: pull::SponsorBlock::default(),
             swap_guards,
         }
     }
@@ -245,7 +247,7 @@ impl DownloadRunner for YtDlpDownloader {
             &request.url,
         )?;
 
-        if request.cut_talk && self.ffmpeg_program().is_some() {
+        if request.cut_talk && self.sponsorblock.is_well() && self.ffmpeg_program().is_some() {
             let cut =
                 pull::without_talk(self, &request.url, &request.download_dir, progress, cancel);
             if let Some(path) = reported(cut.await, progress, &request.url)? {
