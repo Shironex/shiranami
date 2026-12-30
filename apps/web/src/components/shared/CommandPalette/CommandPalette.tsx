@@ -1,4 +1,4 @@
-import { Music } from 'lucide-react';
+import { Gauge, Music } from 'lucide-react';
 import {
   CommandDialog,
   CommandInput,
@@ -13,6 +13,7 @@ import { TrackThumbnail } from '@/components/shared/TrackThumbnail';
 import { SIDEBAR_NAV_ITEMS } from '@/lib/sidebar-items';
 import { NAV_VIEWS } from '@/hooks/useKeyboardShortcuts';
 import { DialogHint, DialogHintBar, DIALOG_ENTER_KEY } from '@/components/ui/dialog';
+import { SPEED_PRESET_IDS } from '@/stores/useSpeedStore';
 import type { Track } from '@/stores/types';
 import { formatDuration } from '@shiranami/shared';
 import { useCommandPalette } from './CommandPalette.hooks';
@@ -34,6 +35,7 @@ export default function CommandPalette() {
     hasTracks,
     onPlayTrack,
     onNavigate,
+    onSelectSpeed,
   } = useCommandPalette();
 
   // Recent rows and library rows can point at the same track; the trailing id
@@ -90,6 +92,22 @@ export default function CommandPalette() {
     );
   });
 
+  // Same words as the player's speed panel, which owns them.
+  const speedRows = SPEED_PRESET_IDS.map(id => {
+    const label = t(`speed.presets.${id}`, { ns: 'player' });
+    return (
+      <CommandItem
+        key={id}
+        value={`${t('speed.title', { ns: 'player' })} ${label}`}
+        onSelect={() => onSelectSpeed(id)}
+        className="flex items-center gap-3"
+      >
+        <Gauge className="w-4 h-4" />
+        <span>{label}</span>
+      </CommandItem>
+    );
+  });
+
   const recentRows = recentTracks.map(track => renderTrackRow(track, 'recent'));
   const libraryRows = tracks.map(track => renderTrackRow(track, 'library'));
 
@@ -112,6 +130,9 @@ export default function CommandPalette() {
         )}
 
         <CommandGroup heading={t('navigation')}>{navigationRows}</CommandGroup>
+
+        <CommandSeparator />
+        <CommandGroup heading={t('speed.title', { ns: 'player' })}>{speedRows}</CommandGroup>
 
         {hasTracks && (
           <>
