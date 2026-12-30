@@ -86,6 +86,10 @@ pub const SEARCH_RESULT_LIMIT: usize = 20;
 /// bad record out of the webview and the database.
 pub const LYRICS_TEXT_MAX_BYTES: usize = 64 * 1024;
 
+/// The largest search response read into memory. Twenty full records are far
+/// below it.
+const SEARCH_RESPONSE_MAX_BYTES: u64 = 4 * 1024 * 1024;
+
 /// A search record with the naming fields the picker shows.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -218,7 +222,10 @@ impl LrclibClient {
         let url = format!("{}/search{}", self.base, query_string(params));
         let records: Vec<LrclibCandidateRecord> = self
             .http
-            .json(&url, RequestOptions::default())
+            .json(
+                &url,
+                RequestOptions::default().with_max_bytes(SEARCH_RESPONSE_MAX_BYTES),
+            )
             .await
             .map_err(|error| LookupFailure::of(&error))?;
 
