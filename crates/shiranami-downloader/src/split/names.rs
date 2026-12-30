@@ -192,7 +192,10 @@ mod tests {
                     .all(|part| matches!(part, Component::Normal(_)))
             );
 
-            for part in inside.to_string_lossy().split('/') {
+            // By component, not by `/`: Windows joins them with `\`, which is
+            // also a character no name may hold.
+            for part in &parts {
+                let part = part.as_os_str().to_string_lossy();
                 assert!(!part.contains(|c: char| REFUSED.contains(c) || c.is_control()));
                 assert!(!part.starts_with(['-', '.', ' ']));
                 assert!(!part.ends_with(['.', ' ']));
