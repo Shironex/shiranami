@@ -17,6 +17,8 @@
 export interface RecordPlayInput {
   trackId: string;
   playedSeconds: number;
+  /** Real time those took at the speed they played at. Dates the scrobble. */
+  realSeconds?: number | null;
   /** Track duration in seconds, or null when unknown (e.g. a radio stream). */
   duration: number | null;
   /** Playback origin, e.g. 'library' or 'radio'. Defaults to 'library'. */

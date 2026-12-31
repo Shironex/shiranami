@@ -91,7 +91,8 @@ export function useDownloadsView(): IDownloadsViewView {
     ];
   }, [items]);
 
-  const hasCompleted = sections.find(s => s.key === 'completed')!.items.length > 0;
+  // Clearing leaves the ones that still have songs to import.
+  const hasCompleted = sections.find(s => s.key === 'completed')!.items.some(i => !i.unimported);
   // There is in-flight or pending work to pause / cancel.
   const hasPendingWork =
     sections.find(s => s.key === 'active')!.items.length > 0 ||

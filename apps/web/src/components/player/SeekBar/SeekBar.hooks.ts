@@ -115,15 +115,17 @@ export function useSeekBar(): ISeekBarView {
       // and would rebuild this callback on every tick).
       const current =
         usePlayerUIStore.getState().scrubTime ?? usePlaybackStore.getState().currentTime;
+      // Shift doubles an arrow's step, as it does for the app-wide seek keys.
+      const arrowStep = e.shiftKey ? SEEK_KEY_STEP_SECONDS * 2 : SEEK_KEY_STEP_SECONDS;
       let next: number;
       switch (e.key) {
         case 'ArrowLeft':
         case 'ArrowDown':
-          next = Math.max(0, current - SEEK_KEY_STEP_SECONDS);
+          next = Math.max(0, current - arrowStep);
           break;
         case 'ArrowRight':
         case 'ArrowUp':
-          next = Math.min(duration, current + SEEK_KEY_STEP_SECONDS);
+          next = Math.min(duration, current + arrowStep);
           break;
         case 'PageDown':
           next = Math.max(0, current - SEEK_KEY_STEP_SECONDS * 2);

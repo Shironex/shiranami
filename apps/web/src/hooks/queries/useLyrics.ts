@@ -25,7 +25,14 @@ export function useLyricsQuery(
       if (!window.electronAPI?.lyrics) {
         return { synced: null, plain: null, source: null };
       }
-      return await window.electronAPI.lyrics.fetch(title, artist, album, duration, filePath);
+      return await window.electronAPI.lyrics.fetch(
+        title,
+        artist,
+        album,
+        duration,
+        filePath,
+        trackId!
+      );
     },
     enabled: !!trackId,
     // Refetch on mount/track change so newly added local lyric files are
@@ -34,6 +41,8 @@ export function useLyricsQuery(
     // while refetching, so there's no visible flicker.
     staleTime: 0,
     retry: false,
+    // Local files and picked lyrics answer with no network at all.
+    networkMode: 'always',
   });
 }
 

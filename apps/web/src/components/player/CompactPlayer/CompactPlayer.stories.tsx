@@ -36,7 +36,7 @@ function seedCompact(track: Track | null): void {
 
 /**
  * player · CompactPlayer. The mini "Compact Mode" window — a title bar with
- * favorite, lyrics (a pressed toggle), pin, expand, and minimize buttons, over a
+ * favorite, lyrics (a pressed toggle), speed, pin, expand, and minimize buttons, over a
  * card holding the album art, track text, transport (PlayerControls), volume, and
  * a seek row (SeekBar + TimeDisplay). It reads `usePlaybackStore` for the track
  * and `useCompactStore` for which chrome to show. With no track it shows the

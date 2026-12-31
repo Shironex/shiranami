@@ -36,6 +36,7 @@ interface PersistedInterfaceToggles {
   playerSleepTimer: boolean;
   playerEqualizer: boolean;
   playerAmbience: boolean;
+  playerSpeed: boolean;
   playerCompactButton: boolean;
   playerVisualizerButton: boolean;
   playerLyricsButton: boolean;
@@ -67,6 +68,7 @@ const TOGGLE_DEFAULTS: PersistedInterfaceToggles = {
   playerSleepTimer: true,
   playerEqualizer: true,
   playerAmbience: true,
+  playerSpeed: true,
   playerCompactButton: true,
   playerVisualizerButton: true,
   playerLyricsButton: true,

@@ -81,20 +81,21 @@ describe('useSanctuaryAutoEnter', () => {
     expect(useSanctuaryStore.getState().sanctuaryActive).toBe(true);
   });
 
-  it('defers entry while a dialog portal is open, then fires later', () => {
+  it('defers entry while a dialog is open, then fires later', () => {
     usePlaybackStore.setState({ isPlaying: true });
     useSanctuaryStore.setState({ sanctuaryAutoEnter: true, sanctuaryAutoEnterMinutes: 5 });
 
-    const portal = document.createElement('div');
-    portal.setAttribute('data-radix-portal', '');
-    document.body.appendChild(portal);
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('data-state', 'open');
+    document.body.appendChild(dialog);
 
     renderHook(() => useSanctuaryAutoEnter());
 
     vi.advanceTimersByTime(5 * 60_000);
     expect(useSanctuaryStore.getState().sanctuaryActive).toBe(false);
 
-    portal.remove();
+    dialog.remove();
     vi.advanceTimersByTime(5 * 60_000);
     expect(useSanctuaryStore.getState().sanctuaryActive).toBe(true);
   });

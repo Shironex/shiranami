@@ -50,7 +50,8 @@ pub use discord::{
     DiscordRpcSettingsPatch, SHIRANAMI_DISCORD_CLIENT_ID,
 };
 pub use download_queue::{
-    DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus, EnqueueDownloadInput,
+    ChapterLookup, DownloadChapter, DownloadQueueItem, DownloadQueueSnapshot, DownloadQueueStatus,
+    EnqueueDownloadInput,
 };
 pub use downloader::{
     CachedToolStatus, DependencyCheck, DependencyInstallProgress, DownloadLocation,
@@ -63,7 +64,9 @@ pub use history::{
     ListeningHourlyActivityPoint, ListeningStatsArtist, ListeningStatsSummary, ListeningStatsTrack,
     PlayHistoryRecord, RecordPlayInput, WeeklyInsights,
 };
-pub use lyrics::{LyricLine, LyricsResult, LyricsSource};
+pub use lyrics::{
+    LyricLine, LyricsCandidate, LyricsChoice, LyricsRepair, LyricsResult, LyricsSource,
+};
 pub use media::{
     MatchFlag, PlaylistExtractProgress, PlaylistExtractResult, SearchResult, TrackMetadata,
 };
@@ -71,7 +74,9 @@ pub use patch::{Patch, double_option};
 pub use playlist::{
     Playlist, PlaylistCreateInput, PlaylistCreateWithTracksInput, PlaylistUpdateInput,
 };
-pub use radio::{RadioFavorite, RadioLogEntry, RadioNowPlaying, RadioStationInput};
+pub use radio::{
+    RadioFavorite, RadioLogEntry, RadioNowPlaying, RadioStationInput, split_artist_title,
+};
 pub use recommendation::{
     DiscoverRecommendation, DiscoverShelf, LibraryRecommendation, LibraryShelf,
     RECOMMENDATION_TTL_MS, RecommendationKind, RecommendationShelves, SIMILAR_TRACKS_MAX,

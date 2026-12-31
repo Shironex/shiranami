@@ -785,6 +785,8 @@
         "playerEqualizerDesc": "Szybki dostęp do 10-pasmowego korektora",
         "playerAmbience": "Przycisk dźwięków tła",
         "playerAmbienceDesc": "Otwiera mikser dźwięków tła: deszcz, trzaski winylu, kominek i inne",
+        "playerSpeed": "Przycisk tempa",
+        "playerSpeedDesc": "Zwolnione, przyspieszone i pogłos, także w widoku Teraz odtwarzane i trybie kompaktowym. Zawsze widoczny, gdy coś jest włączone",
         "playerCompactButton": "Przycisk trybu kompaktowego",
         "playerCompactButtonDesc": "Zmniejsza aplikację do mini odtwarzacza (Ctrl+Shift+M nadal działa)",
         "playerVisualizerButton": "Przycisk wizualizera",
@@ -873,7 +875,7 @@
     "updateFfmpeg": "Aktualizuj ffmpeg",
     "ffmpegLatest": "ffmpeg jest już w najnowszej wersji.",
     "ffmpegInstallHint": "Zainstaluj brakujące narzędzia powyżej, aby automatycznie dodać ffmpeg.",
-    "ffmpegRecommendedNote": "ffmpeg umożliwia konwersję do MP3 i osadzanie miniatur w pobranych plikach. Bez niego audio pobiera się jako webm lub opus.",
+    "ffmpegRecommendedNote": "ffmpeg umożliwia konwersję do MP3 i osadzanie miniatur w pobranych plikach. Bez niego audio zapisuje się jako m4a, jeśli serwis je udostępnia.",
     "binaryPath": "Ścieżka pliku",
     "downloadingYtdlp": "Pobieranie yt-dlp...",
     "downloadingFfmpeg": "Pobieranie ffmpeg...",
@@ -900,6 +902,11 @@
       "checkedAt": "Ostatnie sprawdzenie: {{when}}",
       "notChecked": "Jeszcze nie sprawdzono",
       "inProgress": "Trwa aktualizacja. Spróbuj ponownie za chwilę."
+    },
+    "cutTalk": {
+      "label": "Wycinaj mowę, reklamy i zakończenia",
+      "description": "Aby je znaleźć, przy każdym pobraniu z YouTube aplikacja wysyła krótki kod, wspólny dla wielu filmów, do SponsorBlock, publicznej bazy takich fragmentów.",
+      "needsFfmpeg": "Zacznie działać, gdy powyżej zainstalujesz ffmpeg."
     }
   },
   "upd": {

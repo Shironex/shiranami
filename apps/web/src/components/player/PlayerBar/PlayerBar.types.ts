@@ -49,6 +49,8 @@ export interface IPlayerBarView {
   readonly showEqualizer: boolean;
   /** Whether the ambience mixer control is shown inline. */
   readonly showAmbience: boolean;
+  /** Whether the speed and reverb control is shown. */
+  readonly showSpeed: boolean;
   /** Whether the compact-mode button is shown inline. */
   readonly showCompactButton: boolean;
   /** Whether the visualizer toggle is shown inline. */
@@ -63,7 +65,7 @@ export interface IPlayerBarView {
   readonly showWaveformSeekbar: boolean;
 
   // --- Derived layout flags ---
-  /** Whether any utility button (sleep/eq/compact/visualizer) is shown. */
+  /** Whether any utility button (sleep/eq/ambience/compact/visualizer) is shown. */
   readonly hasUtilityButtons: boolean;
   /** Whether the right-side button cluster renders at all. */
   readonly hasButtonCluster: boolean;

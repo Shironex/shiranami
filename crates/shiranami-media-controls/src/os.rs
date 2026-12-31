@@ -16,6 +16,14 @@
 //! position rides on [`OsPlayback`]. The guards survive the collapse verbatim:
 //! v1 skipped `setPositionState` entirely unless `duration` was truthy and
 //! finite, and clamped `position` to `Math.min(currentTime, duration)`.
+//!
+//! # Playback speed
+//!
+//! Neither OS surface is told the playback rate: souvlaki has no way to set
+//! `MPNowPlayingInfoPropertyPlaybackRate` or SMTC's `PlaybackRate`, so both
+//! assume 1. They cannot drift for it, because the playhead is written again
+//! every [`crate::coalesce::UPDATE_INTERVAL`]: at 0.7x or 1.3x the scrubber is
+//! about 0.3 s off at worst before the next push corrects it.
 
 use std::time::Duration;
 

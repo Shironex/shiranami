@@ -36,6 +36,7 @@ use crate::lyrics::error::{LyricsError, Result};
 use crate::lyrics::local::{SidecarGuard, existing_lyric_sidecar, load_local_lyrics};
 use crate::lyrics::lrclib::{LrclibClient, LrclibLyrics, LrclibOutcome, LrclibQuery};
 use crate::lyrics::parse::{has_plain_lyrics, has_synced_lyrics};
+use crate::lyrics::repair::{AllowAll, WriteGate, is_vetoed};
 use crate::lyrics::writeback::{SidecarOutcome, SidecarSkip, save_synced_sidecar};
 
 /// The two app-level facts the ladder consults.
@@ -103,11 +104,13 @@ pub struct LyricsRequest {
     pub duration_seconds: Option<f64>,
     /// The audio file, when the track is a local one.
     pub file_path: Option<PathBuf>,
+    /// The library row, when there is one: what a [`WriteGate`] is asked about.
+    pub track_id: Option<String>,
 }
 
 /// Resolves lyrics across the three sources.
 pub struct LyricsService {
-    lrclib: LrclibClient,
+    pub(crate) lrclib: LrclibClient,
     cache: LyricsCache,
     inflight: InflightLookups,
     policy: Arc<dyn LyricsPolicy>,
@@ -134,6 +137,19 @@ impl LyricsService {
     /// is `Ok` with an empty result, not an error — the caller must be able to
     /// tell "no lyrics exist" from "we could not find out".
     pub async fn fetch(&self, request: &LyricsRequest) -> Result<LyricsResult> {
+        self.fetch_gated(request, &AllowAll).await
+    }
+
+    /// [`Self::fetch`], with `gate` able to veto the write-back.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::fetch`].
+    pub async fn fetch_gated(
+        &self,
+        request: &LyricsRequest,
+        gate: &dyn WriteGate,
+    ) -> Result<LyricsResult> {
         let (local, embedded) = match self.read_file_sources(request).await {
             FileSources::Winner(result) => return Ok(result),
             FileSources::Candidates { local, embedded } => (local, embedded),
@@ -162,7 +178,7 @@ impl LyricsService {
         // Gated on the *parsed* view, not on the raw document being non-empty:
         // see [`synced_document_of`].
         if let Some(lrc) = found.as_ref().and_then(synced_document_of) {
-            self.save_sidecar(request, lrc).await;
+            self.save_sidecar(request, lrc, gate).await;
         }
 
         let network = found.map(|found| found.result);
@@ -218,6 +234,15 @@ impl LyricsService {
     /// `lyrics.preferSyncedFromLrclib` off, this is the one path that reaches
     /// the directory while the user holds a plain-text lyric of their own.
     pub async fn save_lyrics(&self, request: &LyricsRequest) -> SaveOutcome {
+        self.save_lyrics_gated(request, &AllowAll).await
+    }
+
+    /// [`Self::save_lyrics`], with `gate` able to veto the write.
+    pub async fn save_lyrics_gated(
+        &self,
+        request: &LyricsRequest,
+        gate: &dyn WriteGate,
+    ) -> SaveOutcome {
         let Some(path) = request.file_path.as_deref() else {
             return SaveOutcome::Skipped(SidecarSkip::NoDestination);
         };
@@ -249,6 +274,10 @@ impl LyricsService {
             return SaveOutcome::Skipped(SidecarSkip::NotSynced);
         };
 
+        if is_vetoed(request, gate).await {
+            return SaveOutcome::Skipped(SidecarSkip::ChosenByUser);
+        }
+
         match save_synced_sidecar(path, lrc, guard).await {
             SidecarOutcome::Written(path) => SaveOutcome::Saved(path),
             SidecarOutcome::Skipped(reason) => SaveOutcome::Skipped(reason),
@@ -262,12 +291,12 @@ impl LyricsService {
     /// pool, and detaching it would let a fetch resolve while its sidecar is
     /// still in flight — which is exactly the window in which a shutdown loses
     /// the file the feature exists to keep.
-    async fn save_sidecar(&self, request: &LyricsRequest, lrc: &str) {
+    async fn save_sidecar(&self, request: &LyricsRequest, lrc: &str, gate: &dyn WriteGate) {
         let Some(path) = request.file_path.as_deref() else {
             return;
         };
 
-        if self.write_refusal(path).is_some() {
+        if self.write_refusal(path).is_some() || is_vetoed(request, gate).await {
             return;
         }
 

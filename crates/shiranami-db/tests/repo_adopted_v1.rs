@@ -116,6 +116,7 @@ async fn a_v1_download_queue_row_restores_as_queued() {
     assert_eq!(loaded[0].status, DownloadQueueStatus::Queued);
     assert_eq!(loaded[0].progress, 0.0);
     assert_eq!(loaded[0].enqueued_at, 1_767_225_600);
+    assert_eq!(loaded[0].chapters, None, "a v1 row is never a split");
 }
 
 #[tokio::test]
@@ -132,6 +133,7 @@ async fn recording_a_play_into_an_adopted_database_bumps_the_v1_play_count() {
         &shiranami_core::models::RecordPlayInput {
             track_id: "t1".to_owned(),
             played_seconds: 201.5,
+            real_seconds: None,
             duration: Some(201.5),
             source: None,
         },

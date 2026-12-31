@@ -17,6 +17,7 @@
 //!   arrives after the cancel does no work at all, and exactly one `cancelled`
 //!   progress event is emitted per run rather than one per abandoned track.
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -47,6 +48,9 @@ pub struct EnrichContext<'a> {
     /// The iTunes base URL. [`EnrichContext::new`] uses the real one; tests
     /// point it at a loopback server.
     pub itunes_endpoint: &'a str,
+    /// Tracks whose tags are already right, by id. Only their gaps are filled,
+    /// whatever the run was asked to do.
+    pub trusted: HashSet<String>,
 }
 
 impl<'a> EnrichContext<'a> {
@@ -57,7 +61,15 @@ impl<'a> EnrichContext<'a> {
             data_dir,
             fallback: None,
             itunes_endpoint: crate::lookup::itunes::ENDPOINT,
+            trusted: HashSet::new(),
         }
+    }
+
+    /// Never replace a tag of these tracks.
+    #[must_use]
+    pub fn trusting(mut self, track_ids: HashSet<String>) -> Self {
+        self.trusted = track_ids;
+        self
     }
 
     /// Attach a secondary lookup for covers.
@@ -171,6 +183,10 @@ async fn enrich_one(
     progress: ProgressFn<'_>,
     state: &RunState,
 ) -> crate::Result<EnrichTrackResult> {
+    let options = EnrichOptions {
+        only_missing: options.only_missing || context.trusted.contains(&track.id),
+        ..options
+    };
     state.report(progress, track, EnrichStatus::Searching, None);
 
     let found = cancellable(

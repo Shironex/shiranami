@@ -1,4 +1,4 @@
-import { Loader2, Music, Play, Pause } from 'lucide-react';
+import { Loader2, Music, Play, Pause, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { cn } from '@/lib/utils';
 import { STAGGER_ITEM } from '@/lib/motion';
@@ -10,6 +10,7 @@ import type { ISearchResultRowProps } from './SearchResultRow.types';
 export default function SearchResultRow(props: ISearchResultRowProps) {
   const { result, downloadState } = props;
   const {
+    isChecking,
     isDownloading,
     isDone,
     isError,
@@ -26,9 +27,13 @@ export default function SearchResultRow(props: ISearchResultRowProps) {
     viewCountLabel,
     durationLabel,
     progressAriaLabel,
+    downloadStatus,
+    cancelTitle,
+    cancelAriaLabel,
     downloadButtonClassName,
     onPreviewClick,
     onDownloadClick,
+    onCancelCheckClick,
   } = useSearchResultRow(props);
 
   return (
@@ -36,7 +41,7 @@ export default function SearchResultRow(props: ISearchResultRowProps) {
       variants={STAGGER_ITEM}
       className={cn(
         'group flex items-center gap-3 px-3 py-2.5 rounded-xl transition-colors relative overflow-hidden',
-        isDownloading
+        isChecking || isDownloading
           ? 'bg-primary/[0.04]'
           : isDone
             ? 'border border-success/15'
@@ -79,7 +84,7 @@ export default function SearchResultRow(props: ISearchResultRowProps) {
 
       <div className="flex-1 min-w-0 relative z-10">
         <p className="text-sm font-medium text-foreground truncate">{result.title}</p>
-        {isDownloading ? (
+        {isChecking || isDownloading ? (
           <p className="text-xs text-primary/70 truncate mt-0.5">{downloadingLabel}</p>
         ) : isDone ? (
           <p className="text-xs text-success/80 truncate mt-0.5">{addedLabel}</p>
@@ -97,14 +102,25 @@ export default function SearchResultRow(props: ISearchResultRowProps) {
         {durationLabel}
       </span>
 
-      <div className="shrink-0 relative z-10">
+      <div className="shrink-0 relative z-10 flex items-center gap-1">
         <DownloadProgressButton
-          status={downloadState.status}
+          status={downloadStatus}
           ariaLabel={downloadAriaLabel}
           title={downloadTitle}
           onDownload={onDownloadClick}
           className={downloadButtonClassName}
         />
+        {isChecking && (
+          <button
+            type="button"
+            onClick={onCancelCheckClick}
+            className="w-8 h-8 shrink-0 flex items-center justify-center rounded-lg border border-border/20 text-muted-foreground/60 transition-colors hover:border-destructive/40 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            title={cancelTitle}
+            aria-label={cancelAriaLabel}
+          >
+            <X className="size-4" />
+          </button>
+        )}
       </div>
 
       {isDownloading && (

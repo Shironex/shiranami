@@ -36,7 +36,7 @@ export default function PlayerOverflowMenu() {
             <IconButton className="relative" aria-label={t('moreTooltip')}>
               <MoreHorizontal />
               {hasActive && (
-                <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-primary animate-pulse" />
+                <span className="absolute top-0.5 right-0.5 w-2 h-2 rounded-full bg-primary animate-pulse" />
               )}
             </IconButton>
           </PopoverTrigger>

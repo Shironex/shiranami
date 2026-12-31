@@ -164,4 +164,27 @@ describe('useTrackImport', () => {
       queryKey: ['library'],
     });
   });
+
+  it('adds the songs of a split in one go, past the ones that fail or exist', async () => {
+    vi.mocked(window.electronAPI.db.tracks.exists).mockImplementation(
+      (async (path: string) => path === '/mix/02.mp3') as never
+    );
+    vi.mocked(window.electronAPI.db.tracks.add).mockImplementation((async (track: {
+      filePath: string;
+    }) => {
+      if (track.filePath === '/mix/03.mp3') throw new Error('disk full');
+      return { ...fakeDbTrack, id: track.filePath, filePath: track.filePath };
+    }) as never);
+    const { result } = renderHook(() => useTrackImport());
+
+    const paths = ['/mix/01.mp3', '/mix/02.mp3', '/mix/03.mp3', '/mix/04.mp3'];
+    let imported;
+    await act(async () => {
+      imported = await result.current.importTracks(paths);
+    });
+
+    expect(imported).toEqual({ added: 2, failed: 1 });
+    expect(usePlaybackStore.getState().queue.map(t => t.id)).toEqual([paths[0], paths[3]]);
+    expect(queryClient.invalidateQueries).toHaveBeenCalledTimes(1);
+  });
 });

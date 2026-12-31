@@ -40,6 +40,7 @@ pub(crate) mod clock;
 pub(crate) mod conn;
 pub mod folders;
 pub(crate) mod ids;
+pub mod lyrics_repairs;
 pub mod playlist_tracks;
 pub mod playlists;
 pub mod smart_playlists;
@@ -54,6 +55,8 @@ pub mod tracks;
 
 // lane B — activity side (play history, download queue, radio, backup)
 pub mod backup;
+// Songs cut from a long video (migration `0012`), v2-born.
+pub mod chapter_tracks;
 pub mod download_queue;
 pub mod history;
 pub mod radio;

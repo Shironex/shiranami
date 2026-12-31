@@ -194,6 +194,7 @@ fn presence_activity(playback: &NowPlaying) -> DiscordMusicPresenceActivity {
         album: playback.album.clone(),
         duration: playback.duration,
         current_time: playback.current_time,
+        playback_rate: playback.playback_rate,
     }
 }
 
@@ -211,6 +212,7 @@ mod tests {
             album: "THE BOOK".to_owned(),
             duration: 261.0,
             current_time: 42.5,
+            playback_rate: 1.0,
             album_art: Some("http://127.0.0.1:9/t/art/beef.jpg".to_owned()),
         }
     }
@@ -245,6 +247,27 @@ mod tests {
         assert_eq!(controls.clear_count(), 0);
     }
 
+    /// Discord's countdown is real time, so the rate has to survive the hop.
+    #[tokio::test]
+    async fn the_playback_rate_reaches_the_discord_card() {
+        let (deferred, _controls, presence) = wired();
+
+        publish(
+            &deferred,
+            NowPlaying {
+                playback_rate: 0.85,
+                ..track()
+            },
+        )
+        .await;
+
+        let updates = presence.updates();
+        assert_eq!(
+            updates[0].as_ref().map(|activity| activity.playback_rate),
+            Some(0.85)
+        );
+    }
+
     /// The regression this module exists to prevent: Rich Presence for routine
     /// playback travels `media:playback-state`, not `discord-rpc:update-presence`.
     #[tokio::test]
@@ -262,6 +285,7 @@ mod tests {
                 album: "THE BOOK".to_owned(),
                 duration: 261.0,
                 current_time: 42.5,
+                playback_rate: 1.0,
             })],
             "v1's media handler called updateDiscordPresence directly"
         );

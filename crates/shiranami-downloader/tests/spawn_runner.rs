@@ -130,6 +130,44 @@ async fn cancelling_mid_run_kills_the_child_and_reports_cancellation() {
     assert!(error.is_cancelled());
 }
 
+/// The size of what a `launch` helper's worker has written, once it is at work.
+async fn written(file: &std::path::Path) -> u64 {
+    loop {
+        match std::fs::metadata(file) {
+            Ok(metadata) if metadata.len() > 0 => return metadata.len(),
+            _ => tokio::time::sleep(Duration::from_millis(5)).await,
+        }
+    }
+}
+
+/// Whether it is a cancel or the whole task being dropped.
+#[tokio::test]
+async fn stopping_a_child_also_stops_what_it_started() {
+    let temp = tempfile::tempdir().expect("a temporary directory");
+    for cancels in [true, false] {
+        let file = temp.path().join(format!("{cancels}"));
+        let spec = helper("launch", &[&file.to_string_lossy()]);
+        let cancel = CancellationToken::new();
+        let token = cancel.clone();
+        let run = tokio::spawn(async move { TokioRunner::new().run(spec, None, &token).await });
+
+        tokio::time::timeout(Duration::from_secs(20), written(&file))
+            .await
+            .expect("the worker started");
+        if cancels {
+            cancel.cancel();
+        } else {
+            run.abort();
+        }
+        let _ = run.await;
+
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        let size = written(&file).await;
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert_eq!(written(&file).await, size, "cancels: {cancels}");
+    }
+}
+
 #[tokio::test]
 async fn a_discarding_spec_keeps_nothing_but_still_drains_the_pipe() {
     let mut spec = ProcessSpec::silent(

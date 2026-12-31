@@ -17,11 +17,15 @@
  */
 
 import type { FoldersChanged, WatchedFolder } from '../domain/folder';
-import type { LyricsResult } from '../domain/lyrics';
+import type { LyricsCandidate, LyricsChoice, LyricsRepair, LyricsResult } from '../domain/lyrics';
 import type { LyricsBatchProgress, LyricsBatchSummary, LyricsBatchTrack } from './lyrics';
 import type { PlaylistExtractResult, SearchResult, TrackMetadata } from '../domain/media';
 import type { InstallDependenciesResult } from '../domain/dependencies';
-import type { DownloadQueueSnapshot, EnqueueDownloadInput } from '../domain/download-queue';
+import type {
+  ChapterLookup,
+  DownloadQueueSnapshot,
+  EnqueueDownloadInput,
+} from '../domain/download-queue';
 import type {
   Playlist,
   PlaylistCreateInput,
@@ -256,7 +260,9 @@ export interface MediaPlaybackState {
   artist: string;
   album: string;
   duration: number;
+  /** Playhead in song time. It advances `playbackRate` seconds per second. */
   currentTime: number;
+  playbackRate: number;
   albumArt: string | null;
 }
 
@@ -274,8 +280,23 @@ export interface LyricsApi {
     artist: string,
     album?: string,
     duration?: number,
-    filePath?: string
+    filePath?: string,
+    /** The library row, so a repaired track is answered from its repair. */
+    trackId?: string
   ) => Promise<LyricsResult>;
+  /** One track's repair and its search prefill. v2-only. */
+  repairGet?: (trackId: string) => Promise<LyricsRepair>;
+  /** Candidates for a title and artist the user typed. v2-only. */
+  repairSearch?: (title: string, artist: string) => Promise<LyricsCandidate[]>;
+  /** Pick a result, mark no lyrics, or return to automatic. v2-only. */
+  repairSetContent?: (
+    trackId: string,
+    choice: LyricsChoice,
+    syncedLrc?: string | null,
+    plain?: string | null
+  ) => Promise<void>;
+  /** Shift a track's timed lines. v2-only. */
+  repairSetOffset?: (trackId: string, offsetMs: number) => Promise<void>;
   /**
    * Fetch and save lyrics for a set of tracks. Rejects with
    * `lyrics.save_disabled` when the opt-in is off, and `lyrics.save_busy`
@@ -501,6 +522,10 @@ export interface DownloaderApi {
   search: (query: string) => Promise<SearchResult[]>;
   download: (url: string) => Promise<string>;
   enqueueDownload: (input: EnqueueDownloadInput) => Promise<string>;
+  /** Look for chapters before a download. `lookup` is the caller's id for it. */
+  findChapters: (lookup: string, url: string, youtubeId?: string) => Promise<ChapterLookup>;
+  /** Stop a look-up started under this id. A finished one is left alone. */
+  cancelFindChapters: (lookup: string) => Promise<void>;
   cancelDownload: (id: string) => Promise<void>;
   cancelAllDownloads: () => Promise<void>;
   // Optional: only the Tauri runtime implements retry. The renderer feature-

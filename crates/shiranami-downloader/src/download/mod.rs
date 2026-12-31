@@ -4,6 +4,7 @@
 //! the spawn seam into the [`runner::DownloadRunner`] the queue drives.
 
 pub mod output;
+pub(crate) mod pull;
 pub mod runner;
 
 pub use runner::{

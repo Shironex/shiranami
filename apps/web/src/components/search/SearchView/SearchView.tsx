@@ -28,6 +28,7 @@ export default function SearchView() {
     onInputBlur,
     getDownloadState,
     onDownload,
+    onCancelCheck,
     onPreview,
     previewLoadingId,
     isPreviewPlaying,
@@ -81,6 +82,7 @@ export default function SearchView() {
       isPreviewPlaying={isPreviewPlaying}
       onPreview={onPreview}
       onDownload={onDownload}
+      onCancelCheck={onCancelCheck}
     />
   ));
 

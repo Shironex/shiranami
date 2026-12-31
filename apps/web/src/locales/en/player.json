@@ -34,5 +34,20 @@
   "unmuteTooltip": "Unmute (M)",
   "muteTooltip": "Mute (M)",
   "volume": "Volume",
-  "seek": "Seek"
+  "seek": "Seek",
+  "speed": {
+    "open": "Speed and reverb",
+    "title": "Speed",
+    "on": "Speed {{speed}}",
+    "onWithReverb": "Speed {{speed}}, reverb {{reverb}}",
+    "reverb": "Reverb",
+    "presetsLabel": "Presets",
+    "presets": {
+      "normal": "Normal",
+      "slowed": "Slowed",
+      "slowedReverb": "Slowed + reverb",
+      "spedUp": "Sped up"
+    },
+    "streamNote": "Radio and previews play at normal speed."
+  }
 }

@@ -1,3 +1,5 @@
+// First: `./preview` loads the persisted stores, which read storage on import.
+import './isolated-storage';
 import { beforeAll } from 'vitest';
 import { setProjectAnnotations } from '@storybook/react-vite';
 import * as projectAnnotations from './preview';

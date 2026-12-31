@@ -14,7 +14,7 @@ use shiranami_downloader::error::code;
 use shiranami_downloader::queue::QueuePersistence as _;
 use std::sync::Arc;
 
-fn input(url: &str) -> EnqueueDownloadInput {
+pub(super) fn input(url: &str) -> EnqueueDownloadInput {
     EnqueueDownloadInput {
         url: url.to_owned(),
         title: "Cornelius - Drop".to_owned(),
@@ -24,14 +24,14 @@ fn input(url: &str) -> EnqueueDownloadInput {
 
 /// The queue every test below drives, with the sink, the store and the
 /// runner it was built over so all three can be asserted on.
-struct Harness {
-    queue: Arc<shiranami_downloader::queue::DownloadQueue>,
+pub(super) struct Harness {
+    pub(super) queue: Arc<shiranami_downloader::queue::DownloadQueue>,
     sink: Arc<RecordingSink>,
     persistence: Arc<FakePersistence>,
     runner: Arc<StalledRunner>,
 }
 
-fn harness(dir: &std::path::Path) -> Harness {
+pub(super) fn harness(dir: &std::path::Path) -> Harness {
     let persistence = Arc::new(FakePersistence::default());
     let sink = Arc::new(RecordingSink::default());
     let runner = Arc::new(StalledRunner::default());

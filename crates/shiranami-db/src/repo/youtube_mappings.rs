@@ -120,11 +120,16 @@ pub async fn get_many(
 /// the user does not already own. A set rather than a list because `youtube_id`
 /// carries no `UNIQUE` constraint — two library tracks can legitimately resolve
 /// to the same video, and v1 collapsed those through a JavaScript `Set`.
+///
+/// A mix that was split into songs counts too: its tracks have no mapping of
+/// their own (see [`crate::repo::chapter_tracks`]), but the user owns it.
 pub async fn all_youtube_ids(conn: &mut SqliteConnection) -> Result<HashSet<String>> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT youtube_id FROM youtube_mappings")
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(failed("read the library's YouTube ids"))?;
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT youtube_id FROM youtube_mappings UNION SELECT youtube_id FROM chapter_tracks",
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(failed("read the library's YouTube ids"))?;
 
     Ok(ids.into_iter().collect())
 }

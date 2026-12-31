@@ -761,6 +761,8 @@
         "playerEqualizerDesc": "Quick access to the 10-band equalizer panel",
         "playerAmbience": "Ambience button",
         "playerAmbienceDesc": "Opens the ambience mixer: rain, vinyl crackle, fireplace and more",
+        "playerSpeed": "Speed button",
+        "playerSpeedDesc": "Slowed, sped up and reverb, also in Now Playing and compact mode. Always shown while one is on",
         "playerCompactButton": "Compact mode button",
         "playerCompactButtonDesc": "Shrinks the app into the mini player (Ctrl+Shift+M still works)",
         "playerVisualizerButton": "Visualizer button",
@@ -849,7 +851,7 @@
     "updateFfmpeg": "Update ffmpeg",
     "ffmpegLatest": "ffmpeg is already on the latest release.",
     "ffmpegInstallHint": "Install missing tools above to add ffmpeg automatically.",
-    "ffmpegRecommendedNote": "ffmpeg enables MP3 conversion and thumbnail embedding for downloads. Without it, audio downloads as webm or opus.",
+    "ffmpegRecommendedNote": "ffmpeg enables MP3 conversion and thumbnail embedding for downloads. Without it, audio is saved as m4a when the site has it.",
     "binaryPath": "Binary path",
     "downloadingYtdlp": "Downloading yt-dlp...",
     "downloadingFfmpeg": "Downloading ffmpeg...",
@@ -876,6 +878,11 @@
       "checkedAt": "Last checked {{when}}",
       "notChecked": "Not checked yet",
       "inProgress": "An update is in progress. Try again in a moment."
+    },
+    "cutTalk": {
+      "label": "Cut talk, ads and outros",
+      "description": "To find them, each YouTube download sends a short code that many videos share to SponsorBlock, a public database of such parts.",
+      "needsFfmpeg": "This starts working once ffmpeg is installed above."
     }
   },
   "upd": {

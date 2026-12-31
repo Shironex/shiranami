@@ -213,7 +213,7 @@ fn progress_is_coalesced_and_a_conversion_flushes_immediately() {
     assert_eq!(state.get(&ids[0]).map(|item| item.progress), Some(42.5));
 
     assert_eq!(
-        state.on_converting(&ids[0]),
+        state.on_converting(&ids[0], 100.0),
         vec![Effect::Broadcast],
         "the row's label changes from a percentage to `converting`, which is a \
          structural change and must not wait for the throttle"
@@ -229,7 +229,7 @@ fn progress_is_coalesced_and_a_conversion_flushes_immediately() {
 fn a_converting_item_still_holds_its_concurrency_slot() {
     let mut state = QueueState::new();
     let ids = fill(&mut state, 4);
-    state.on_converting(&ids[0]);
+    state.on_converting(&ids[0], 100.0);
 
     assert_eq!(
         state.snapshot().active_count,
@@ -247,7 +247,7 @@ fn a_converting_item_still_holds_its_concurrency_slot() {
 fn progress_for_an_unknown_id_changes_nothing() {
     let mut state = QueueState::new();
     assert!(state.on_progress("never-existed", 50.0).is_empty());
-    assert!(state.on_converting("never-existed").is_empty());
+    assert!(state.on_converting("never-existed", 100.0).is_empty());
 }
 
 #[test]

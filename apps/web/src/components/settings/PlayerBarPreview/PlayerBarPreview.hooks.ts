@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import {
   AudioLines,
   CloudRain,
+  Gauge,
   ListMusic,
   Mic2,
   Minimize2,
@@ -36,6 +37,7 @@ const PLAYER_UTILITY_ICONS: ReadonlyArray<{ key: PlayerElementKey; Icon: LucideI
   { key: 'playerAmbience', Icon: CloudRain },
   { key: 'playerCompactButton', Icon: Minimize2 },
   { key: 'playerVisualizerButton', Icon: AudioLines },
+  { key: 'playerSpeed', Icon: Gauge },
   { key: 'playerLyricsButton', Icon: Mic2 },
   { key: 'playerQueueButton', Icon: ListMusic },
 ];

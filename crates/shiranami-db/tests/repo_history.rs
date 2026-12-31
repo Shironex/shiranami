@@ -26,6 +26,7 @@ async fn recording_a_play_inserts_the_row_and_bumps_the_track() {
         &RecordPlayInput {
             track_id: "t1".to_owned(),
             played_seconds: 200.0,
+            real_seconds: None,
             duration: Some(200.0),
             source: None,
         },
@@ -96,6 +97,7 @@ async fn the_completion_math_matches_v1_branch_for_branch() {
             &RecordPlayInput {
                 track_id: "t1".to_owned(),
                 played_seconds,
+                real_seconds: None,
                 duration,
                 source: None,
             },
@@ -130,6 +132,7 @@ async fn a_play_on_an_unknown_track_writes_nothing_at_all() {
         &RecordPlayInput {
             track_id: "does-not-exist".to_owned(),
             played_seconds: 10.0,
+            real_seconds: None,
             duration: Some(200.0),
             source: None,
         },
@@ -165,6 +168,7 @@ async fn a_null_play_count_is_coalesced_rather_than_poisoned() {
         &RecordPlayInput {
             track_id: "t1".to_owned(),
             played_seconds: 200.0,
+            real_seconds: None,
             duration: Some(200.0),
             source: None,
         },
@@ -188,6 +192,7 @@ async fn an_explicit_source_is_preserved() {
         &RecordPlayInput {
             track_id: "t1".to_owned(),
             played_seconds: 30.0,
+            real_seconds: None,
             duration: None,
             source: Some("radio".to_owned()),
         },

@@ -23,7 +23,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use shiranami_integrations::lyrics::{
-    LrclibClient, LyricsPolicy, LyricsRequest, LyricsService, SaveOutcome, SidecarSkip,
+    GateAnswer, LrclibClient, LyricsPolicy, LyricsRequest, LyricsService, SaveOutcome, SidecarSkip,
+    WriteGate,
 };
 use shiranami_net::HttpClient;
 use support::test_server::{Reply, TestServer};
@@ -100,6 +101,7 @@ impl Fixture {
             title: "Song".to_owned(),
             artist: "Artist".to_owned(),
             file_path: Some(self.audio.clone()),
+            track_id: Some("track-1".to_owned()),
             ..LyricsRequest::default()
         }
     }
@@ -221,4 +223,66 @@ async fn the_fetch_path_refuses_an_untimed_document_too() {
         !fixture.sidecar("lrc").exists(),
         "nothing timed was found, so there is nothing to keep"
     );
+}
+
+/* ------------------- a repair made during the lookup -------------------- */
+
+/// Refuses the write, noting how many requests had gone out when it was asked.
+struct PickedMeanwhile<'a> {
+    server: &'a TestServer,
+    asked_after: std::sync::Mutex<Vec<(String, usize)>>,
+}
+
+impl<'a> PickedMeanwhile<'a> {
+    fn new(server: &'a TestServer) -> Self {
+        Self {
+            server,
+            asked_after: std::sync::Mutex::default(),
+        }
+    }
+
+    fn asked(&self) -> Vec<(String, usize)> {
+        self.asked_after.lock().expect("unpoisoned").clone()
+    }
+}
+
+impl WriteGate for PickedMeanwhile<'_> {
+    fn may_write<'a>(&'a self, track_id: &'a str) -> GateAnswer<'a> {
+        self.asked_after
+            .lock()
+            .expect("unpoisoned")
+            .push((track_id.to_owned(), self.server.received()));
+        Box::pin(std::future::ready(false))
+    }
+}
+
+#[tokio::test]
+async fn the_batch_asks_after_the_lookup_and_writes_nothing_when_refused() {
+    let fixture = Fixture::new(false, vec![Reply::ok(&record(Some("[00:01.00]Net"), None))]).await;
+    let gate = PickedMeanwhile::new(&fixture.server);
+
+    let outcome = fixture
+        .service
+        .save_lyrics_gated(&fixture.request(), &gate)
+        .await;
+
+    assert_eq!(outcome, SaveOutcome::Skipped(SidecarSkip::ChosenByUser));
+    assert_eq!(gate.asked(), [("track-1".to_owned(), 1)]);
+    assert!(!fixture.sidecar("lrc").exists());
+}
+
+#[tokio::test]
+async fn a_fetch_asks_after_the_lookup_and_writes_nothing_when_refused() {
+    let fixture = Fixture::new(false, vec![Reply::ok(&record(Some("[00:01.00]Net"), None))]).await;
+    let gate = PickedMeanwhile::new(&fixture.server);
+
+    let found = fixture
+        .service
+        .fetch_gated(&fixture.request(), &gate)
+        .await
+        .expect("a hit");
+
+    assert!(found.synced.is_some(), "only the file is withheld");
+    assert_eq!(gate.asked(), [("track-1".to_owned(), 1)]);
+    assert!(!fixture.sidecar("lrc").exists());
 }

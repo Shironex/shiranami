@@ -25,6 +25,9 @@ import { WindDownOverlay } from '@/components/shared/WindDownOverlay';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 
 const OverviewView = lazy(() => import('@/components/overview/OverviewView/OverviewView'));
+const LyricsRepairDialog = lazy(
+  () => import('@/components/lyrics/LyricsRepairDialog/LyricsRepairDialog')
+);
 const SettingsView = lazy(() => import('@/components/settings/SettingsView/SettingsView'));
 const SearchView = lazy(() => import('@/components/search/SearchView/SearchView'));
 const HistoryView = lazy(() => import('@/components/history/HistoryView/HistoryView'));
@@ -50,15 +53,16 @@ const DebugOverlay = import.meta.env.DEV
 const KeyboardShortcutsHelp = lazy(
   () => import('@/components/shared/KeyboardShortcutsHelp/KeyboardShortcutsHelp')
 );
-const ShareDialogManager = lazy(
-  () => import('@/components/shared/ShareDialogManager/ShareDialogManager')
+// One chunk for all four; see the module.
+const rootDialogs = () => import('@/components/shared/rootDialogs');
+const ShareDialogManager = lazy(() => rootDialogs().then(m => ({ default: m.ShareDialogManager })));
+const TrackEnrichDialogManager = lazy(() =>
+  rootDialogs().then(m => ({ default: m.TrackEnrichDialogManager }))
 );
-const TrackEnrichDialogManager = lazy(
-  () => import('@/components/shared/TrackEnrichDialogManager/TrackEnrichDialogManager')
+const EditTagsDialogManager = lazy(() =>
+  rootDialogs().then(m => ({ default: m.EditTagsDialogManager }))
 );
-const EditTagsDialogManager = lazy(
-  () => import('@/components/shared/EditTagsDialogManager/EditTagsDialogManager')
-);
+const ChapterSplitDialog = lazy(() => rootDialogs().then(m => ({ default: m.ChapterSplitDialog })));
 const OnboardingWizard = lazy(
   () => import('@/components/onboarding/OnboardingWizard/OnboardingWizard')
 );
@@ -82,6 +86,7 @@ import { useDebugPanel } from '@/hooks/useDebugPanel';
 import { DevProfiler } from '@/components/debug/DevProfiler';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useUIStore } from '@/stores/useUIStore';
+import { useLyricsRepairStore } from '@/stores/useLyricsRepairStore';
 import { useCompactStore } from '@/stores/useCompactStore';
 import { useSanctuaryStore } from '@/stores/useSanctuaryStore';
 import { useLayoutStore } from '@/stores/useLayoutStore';
@@ -196,6 +201,7 @@ function App() {
   const showVisualizer = useUIStore(s => s.showVisualizer);
   const visualizerPosition = useLayoutStore(s => s.visualizerPosition);
   const compactMode = useCompactStore(s => s.compactMode);
+  const repairingLyrics = useLyricsRepairStore(s => s.track !== null);
   const sanctuaryActive = useSanctuaryStore(s => s.sanctuaryActive);
   // Sanctuary replaces the whole shell (sidebar, top bar, player bar) with the
   // fullscreen immersive player; the z-0 theme/bloom layers stay mounted
@@ -362,6 +368,11 @@ function App() {
                 <EditTagsDialogManager />
               </Suspense>
             </ErrorBoundary>
+            <ErrorBoundary viewName="ChapterSplitDialog">
+              <Suspense fallback={null}>
+                <ChapterSplitDialog />
+              </Suspense>
+            </ErrorBoundary>
             {/* The companion's one-time naming moment — self-gating (stage,
                 name, ceremony flag), so mounting it is unconditional. */}
             <ErrorBoundary viewName="NamingCeremony">
@@ -369,6 +380,14 @@ function App() {
                 <NamingCeremony />
               </Suspense>
             </ErrorBoundary>
+
+            {repairingLyrics && (
+              <ErrorBoundary viewName="LyricsRepairDialog">
+                <Suspense fallback={null}>
+                  <LyricsRepairDialog />
+                </Suspense>
+              </ErrorBoundary>
+            )}
 
             {compactMode && (
               <ErrorBoundary viewName="CompactPlayer" compact>

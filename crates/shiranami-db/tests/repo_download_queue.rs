@@ -8,7 +8,7 @@
 #[path = "support/activity.rs"]
 mod activity;
 
-use shiranami_core::models::{DownloadQueueItem, DownloadQueueStatus};
+use shiranami_core::models::{DownloadChapter, DownloadQueueItem, DownloadQueueStatus};
 use shiranami_db::repo::download_queue;
 
 use activity::{Fixture, count_rows, exec, fresh};
@@ -29,6 +29,8 @@ fn item(id: &str, status: DownloadQueueStatus, enqueued_at: i64) -> DownloadQueu
         batch_index: None,
         batch_source_title: None,
         batch_create_playlist: None,
+        chapters: None,
+        unimported: None,
         enqueued_at,
         started_at: None,
         finished_at: None,
@@ -157,6 +159,8 @@ async fn every_optional_field_survives_a_round_trip() {
         batch_index: Some(3),
         batch_source_title: Some("A playlist".to_owned()),
         batch_create_playlist: Some(true),
+        chapters: None,
+        unimported: None,
         enqueued_at: 1_767_225_600,
         started_at: Some(1_767_225_700),
         finished_at: Some(1_767_225_800),
@@ -173,6 +177,45 @@ async fn every_optional_field_survives_a_round_trip() {
     // exactly this moment: they are how a batch coordinator is reconstructed
     // after a restart, and they live nowhere else on disk.
     assert_eq!(loaded[0], full);
+}
+
+#[tokio::test]
+async fn a_split_survives_a_restart_in_both_states() {
+    let mut waiting = item("d1", DownloadQueueStatus::Active, 100);
+    waiting.chapters = Some(vec![DownloadChapter {
+        index: 2,
+        title: "-- \"odd\" \\ ../title".to_owned(),
+        start_ms: 1_500,
+        end_ms: 3_000_000,
+        file_path: None,
+    }]);
+    let mut done = item("d2", DownloadQueueStatus::Done, 200);
+    done.chapters = Some(vec![DownloadChapter {
+        file_path: Some("/music/Mix [x]/02 odd.mp3".to_owned()),
+        ..waiting.chapters.clone().expect("set above")[0].clone()
+    }]);
+    let mut fixture = with_queue(&[waiting.clone(), done.clone()]).await;
+
+    let loaded = download_queue::load(fixture.conn())
+        .await
+        .expect("the queue must load");
+
+    assert_eq!(loaded[0].status, DownloadQueueStatus::Queued);
+    assert_eq!(loaded[0].chapters, waiting.chapters, "it splits again");
+    assert_eq!(loaded[1].chapters, done.chapters, "it still imports");
+}
+
+#[tokio::test]
+async fn unreadable_chapters_restore_the_item_as_one_file() {
+    let mut fixture = with_queue(&[item("d1", DownloadQueueStatus::Queued, 100)]).await;
+    exec(fixture.conn(), "UPDATE download_queue SET chapters = '{'").await;
+
+    let loaded = download_queue::load(fixture.conn())
+        .await
+        .expect("one bad value must not lose the queue");
+
+    assert_eq!(loaded.len(), 1);
+    assert_eq!(loaded[0].chapters, None);
 }
 
 #[tokio::test]

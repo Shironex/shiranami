@@ -299,6 +299,16 @@ mod tests {
             lock(&self.0).push(Some(finish));
             finished.await.unwrap_or(Err(DownloadFailure::Cancelled))
         }
+
+        async fn download_chapters(
+            &self,
+            _request: &DownloadRequest,
+            _chapters: &[shiranami_core::models::DownloadChapter],
+            _progress: &dyn DownloadProgressSink,
+            _cancel: &CancellationToken,
+        ) -> Result<Vec<shiranami_core::models::DownloadChapter>, DownloadFailure> {
+            Err(DownloadFailure::Cancelled)
+        }
     }
 
     struct Here;

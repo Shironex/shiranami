@@ -23,6 +23,7 @@ pub(crate) fn track() -> NowPlaying {
         album: "Hazy Tapes".to_owned(),
         duration: 214.0,
         current_time: 0.0,
+        playback_rate: 1.0,
         album_art: Some("http://127.0.0.1:52341/tok/art/abcdef.jpg".to_owned()),
     }
 }
@@ -31,6 +32,7 @@ pub(crate) fn track() -> NowPlaying {
 pub(crate) fn playing(current_time: f64) -> NowPlaying {
     NowPlaying {
         current_time,
+        playback_rate: 1.0,
         ..track()
     }
 }

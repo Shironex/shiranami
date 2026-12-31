@@ -52,6 +52,26 @@ fn main() {
         "echo" => {
             println!("{}", args.next().unwrap_or_default());
         }
+        // What yt-dlp's launcher does: start the program that does the work, and
+        // wait for it.
+        "launch" => {
+            let this = std::env::current_exe().expect("its own path");
+            let worker = std::process::Command::new(this)
+                .arg("work")
+                .arg(args.next().unwrap_or_default())
+                .status();
+            std::process::exit(worker.ok().and_then(|status| status.code()).unwrap_or(1));
+        }
+        // Writes to the file at argv[2] for as long as it lives (but not for
+        // ever, in case nobody ends it).
+        "work" => {
+            let mut file =
+                std::fs::File::create(args.next().unwrap_or_default()).expect("a file to write to");
+            for _ in 0..3_000 {
+                let _ = file.write_all(b"x");
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+        }
         other => {
             eprintln!("unknown helper mode: {other}");
             std::process::exit(9);

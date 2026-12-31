@@ -1,12 +1,16 @@
 //! Everything about running yt-dlp, ffmpeg and `xattr` as child processes.
 //!
-//! [`args`] builds argv and refuses hostile URLs, [`runner`] defines the seam
+//! [`args`] builds argv and refuses hostile URLs, [`mix_args`] does the same
+//! for long videos, [`runner`] defines the seam
 //! the rest of the crate runs children through, [`tokio_runner`] implements it
-//! against the real operating system, and [`classify`] and [`version`] read
+//! against the real operating system (`family` ends what a child started), and
+//! [`classify`] and [`version`] read
 //! meaning back out of what a child printed.
 
 pub mod args;
 pub mod classify;
+mod family;
+pub mod mix_args;
 pub mod runner;
 pub mod tokio_runner;
 pub mod version;

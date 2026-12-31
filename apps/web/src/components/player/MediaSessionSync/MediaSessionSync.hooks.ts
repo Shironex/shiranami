@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useTrackTitle } from '@/hooks/useRadioNowPlaying';
+import { useEffectiveSpeed } from '@/lib/playbackSpeed';
 import { IS_ELECTRON } from '@/lib/platform';
 import type { IMediaSessionSyncView } from './MediaSessionSync.types';
 
@@ -20,6 +21,8 @@ export function useMediaSessionSync(): IMediaSessionSyncView {
   const currentTime = usePlaybackStore(s => s.currentTime);
   const duration = usePlaybackStore(s => s.duration);
 
+  const playbackRate = useEffectiveSpeed();
+
   // Radio only: the station's ICY `StreamTitle` when one has arrived, the
   // station name otherwise. The OS overlay is a title surface like any other,
   // so it reads the same value the player bar does.
@@ -34,13 +37,13 @@ export function useMediaSessionSync(): IMediaSessionSyncView {
     try {
       navigator.mediaSession.setPositionState({
         duration,
-        playbackRate: 1,
+        playbackRate,
         position: Math.min(currentTime, duration),
       });
     } catch {
       // Some browsers don't support setPositionState
     }
-  }, [currentTime, duration]);
+  }, [currentTime, duration, playbackRate]);
 
   // Send playback state to the main process (throttled to 1Hz).
   useEffect(() => {
@@ -62,9 +65,10 @@ export function useMediaSessionSync(): IMediaSessionSyncView {
       album: currentTrack.album,
       duration,
       currentTime,
+      playbackRate,
       albumArt: currentTrack.albumArt ?? null,
     });
-  }, [currentTrack, titleText, isPlaying, currentTime, duration]);
+  }, [currentTrack, titleText, isPlaying, currentTime, duration, playbackRate]);
 
   return {};
 }

@@ -32,6 +32,7 @@ function renderRow(
     isPreviewPlaying?: (result: SearchResult) => boolean;
     onPreview?: (result: SearchResult) => void;
     onDownload?: (result: SearchResult) => void;
+    onCancelCheck?: (result: SearchResult) => void;
   } = {}
 ) {
   const result = makeResult(overrides.result);
@@ -49,6 +50,7 @@ function renderRow(
         isPreviewPlaying={overrides.isPreviewPlaying ?? (() => false)}
         onPreview={onPreview}
         onDownload={onDownload}
+        onCancelCheck={overrides.onCancelCheck ?? vi.fn()}
       />
     ),
   };
@@ -102,5 +104,15 @@ describe('SearchResultRow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Download Test Song/ }));
 
     expect(onDownload).toHaveBeenCalledWith(result);
+  });
+
+  it('can be stopped while it looks for chapters, and not clicked again', () => {
+    const onCancelCheck = vi.fn();
+    const { result } = renderRow({ downloadState: { status: 'checking' }, onCancelCheck });
+
+    expect(screen.getByText('Looking for chapters…')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Adding Test Song to your library' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel download of Test Song' }));
+    expect(onCancelCheck).toHaveBeenCalledWith(result);
   });
 });

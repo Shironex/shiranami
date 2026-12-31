@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@/stores/types';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 
 import MediaSessionSync from './MediaSessionSync';
 
@@ -25,6 +26,7 @@ function reset(): void {
     currentTime: 0,
     duration: 0,
   });
+  useSpeedStore.getState().applyPreset('normal');
   vi.clearAllMocks();
 }
 
@@ -59,6 +61,24 @@ describe('MediaSessionSync', () => {
       })
     );
     expect(window.electronAPI.media.clearState).not.toHaveBeenCalled();
+  });
+
+  it('reports the speed songs play at, and normal speed for a stream', () => {
+    useSpeedStore.getState().setSpeed(0.85);
+    usePlaybackStore.setState({ currentTrack: makeTrack(), isPlaying: true, duration: 215 });
+    const { unmount } = render(<MediaSessionSync />);
+    expect(window.electronAPI.media.sendPlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playbackRate: 0.85, duration: 215 })
+    );
+    unmount();
+
+    usePlaybackStore.setState({
+      currentTrack: makeTrack({ filePath: 'shiranami-radio://station' }),
+    });
+    render(<MediaSessionSync />);
+    expect(window.electronAPI.media.sendPlaybackState).toHaveBeenLastCalledWith(
+      expect.objectContaining({ playbackRate: 1 })
+    );
   });
 
   it('clears the playback state when no track is loaded', () => {

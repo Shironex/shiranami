@@ -57,7 +57,7 @@ pub fn append_url_arg(args: &[String], url: &str) -> Result<Vec<String>> {
 }
 
 /// Turn `&str` literals into the owned argv every builder returns.
-fn owned(args: &[&str]) -> Vec<String> {
+pub(crate) fn owned(args: &[&str]) -> Vec<String> {
     args.iter().map(|arg| (*arg).to_owned()).collect()
 }
 
@@ -128,12 +128,13 @@ pub fn playlist(url: &str) -> Result<Vec<String>> {
 /// The distinction is not cosmetic: with ffmpeg, yt-dlp extracts audio and
 /// transcodes to MP3; without it, the best audio-only format is downloaded
 /// as-is. v1 branched here and so does this.
+///
+/// An ffmpeg the user installed is never used, so there is no variant for it:
+/// a download then behaves the same on every machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FfmpegAvailability {
     /// The managed build, whose directory is passed as `--ffmpeg-location`.
     Managed(std::path::PathBuf),
-    /// An ffmpeg found on `PATH`, which yt-dlp will locate for itself.
-    OnPath,
     /// None available. Audio is downloaded without conversion.
     Absent,
 }
@@ -159,12 +160,6 @@ pub fn download(
     if let FfmpegAvailability::Managed(directory) = ffmpeg {
         argv.push("--ffmpeg-location".to_owned());
         argv.push(directory.to_string_lossy().into_owned());
-    }
-
-    if matches!(
-        ffmpeg,
-        FfmpegAvailability::Managed(_) | FfmpegAvailability::OnPath
-    ) {
         argv.extend(owned(&[
             "-x",
             "--audio-format",
@@ -175,7 +170,11 @@ pub fn download(
             "--add-metadata",
         ]));
     } else {
-        argv.extend(owned(&["-f", "bestaudio", "--add-metadata"]));
+        // No `--add-metadata`: yt-dlp writes tags with ffmpeg, and fails the
+        // whole download when there is none.
+        // M4a first: the best one is usually Opus in WebM, which this app
+        // can neither tag nor draw a waveform for.
+        argv.extend(owned(&["-f", "bestaudio[ext=m4a]/bestaudio"]));
     }
 
     argv.extend(owned(&[
@@ -381,20 +380,6 @@ mod tests {
     }
 
     #[test]
-    fn a_system_ffmpeg_gets_the_conversion_flags_but_no_location() {
-        let argv = download(
-            "https://youtu.be/abc",
-            &PathBuf::from("/music/%(title)s.%(ext)s"),
-            &PathBuf::from("/tmp/print.txt"),
-            &FfmpegAvailability::OnPath,
-        )
-        .expect("an http URL is accepted");
-
-        assert!(!argv.contains(&"--ffmpeg-location".to_owned()));
-        assert!(argv.contains(&"--audio-format".to_owned()));
-    }
-
-    #[test]
     fn without_ffmpeg_the_download_asks_for_best_audio_and_no_conversion() {
         let argv = download(
             "https://youtu.be/abc",
@@ -409,8 +394,7 @@ mod tests {
             vec![
                 "--ignore-config",
                 "-f",
-                "bestaudio",
-                "--add-metadata",
+                "bestaudio[ext=m4a]/bestaudio",
                 "--no-warnings",
                 "--newline",
                 "--print-to-file",

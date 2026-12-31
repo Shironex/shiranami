@@ -926,6 +926,15 @@ export const commands = {
 	 *  Used by the radio and recommendation paths, which play without downloading.
 	 */
 	downloaderGetStreamUrl: (url: string) => __TAURI_INVOKE<string>("downloader_get_stream_url", { url }),
+	/**
+	 *  `downloader:find-chapters`: the chapters of a video, and which of them the
+	 *  library already holds.
+	 * 
+	 *  `lookup` is an id the caller makes up, to cancel this run by.
+	 */
+	downloaderFindChapters: (lookup: string, url: string, youtubeId: string | null) => __TAURI_INVOKE<ChapterLookup>("downloader_find_chapters", { lookup, url, youtubeId }),
+	/**  `downloader:cancel-find-chapters`: stop a lookup nobody waits for any more. */
+	downloaderCancelFindChapters: (lookup: string) => __TAURI_INVOKE<null>("downloader_cancel_find_chapters", { lookup }),
 	/**  `downloader:queue-enqueue` — add one item, answering its generated id. */
 	downloaderQueueEnqueue: (input: EnqueueDownloadInput) => __TAURI_INVOKE<string>("downloader_queue_enqueue", { input }),
 	/**
@@ -959,7 +968,11 @@ export const commands = {
 	downloaderQueuePause: () => __TAURI_INVOKE<null>("downloader_queue_pause"),
 	/**  `downloader:queue-resume` — start promoting again. */
 	downloaderQueueResume: () => __TAURI_INVOKE<null>("downloader_queue_resume"),
-	/**  `downloader:queue-mark-imported` — drop rows the renderer has imported. */
+	/**
+	 *  `downloader:queue-mark-imported` — drop rows the renderer has imported.
+	 * 
+	 *  A split is only dropped once every song of it is in the library.
+	 */
 	downloaderQueueMarkImported: (ids: string[]) => __TAURI_INVOKE<null>("downloader_queue_mark_imported", { ids }),
 	/**  `downloader:queue-get` — the whole queue, for a renderer that just mounted. */
 	downloaderQueueGet: () => __TAURI_INVOKE<DownloadQueueSnapshot>("downloader_queue_get"),
@@ -1042,8 +1055,12 @@ export const commands = {
 	 *  The five arguments are v1's, in v1's order. `album`, `duration` and
 	 *  `filePath` are optional: a radio stream has none of the three, and the
 	 *  service falls back to LRCLIB alone when there is no path to probe beside.
+	 * 
+	 *  `trackId` names a library row. When the user repaired that track's lyrics
+	 *  (`picked` or `none`), the stored answer is returned and no file, cache or
+	 *  network is consulted, so nothing is written back either.
 	 */
-	lyricsFetch: (title: string, artist: string, album: string | null, duration: number | null, filePath: string | null) => __TAURI_INVOKE<LyricsResult>("lyrics_fetch", { title, artist, album, duration, filePath }),
+	lyricsFetch: (title: string, artist: string, album: string | null, duration: number | null, filePath: string | null, trackId: string | null) => __TAURI_INVOKE<LyricsResult>("lyrics_fetch", { title, artist, album, duration, filePath, trackId }),
 	/**
 	 *  `lyrics:save-batch` — fetch and save lyrics for a set of tracks.
 	 * 
@@ -1063,6 +1080,21 @@ export const commands = {
 	 *  `enrich::slot` records from v1.
 	 */
 	lyricsSaveCancel: () => __TAURI_INVOKE<null>("lyrics_save_cancel"),
+	/**  `lyrics:repair-get`: one track's repair and its search prefill. */
+	lyricsRepairGet: (trackId: string) => __TAURI_INVOKE<LyricsRepair>("lyrics_repair_get", { trackId }),
+	/**
+	 *  `lyrics:repair-search`: candidates for a title and artist the user typed.
+	 * 
+	 *  The song's tags are not involved: the two strings are the whole query.
+	 */
+	lyricsRepairSearch: (title: string, artist: string) => __TAURI_INVOKE<LyricsCandidate[]>("lyrics_repair_search", { title, artist }),
+	/**
+	 *  `lyrics:repair-set-content`: pick a result, declare the song lyric-less, or
+	 *  go back to automatic. Each resets the offset.
+	 */
+	lyricsRepairSetContent: (trackId: string, choice: LyricsChoice, syncedLrc: string | null, plain: string | null) => __TAURI_INVOKE<null>("lyrics_repair_set_content", { trackId, choice, syncedLrc, plain }),
+	/**  `lyrics:repair-set-offset`: shift this track's timed lines. */
+	lyricsRepairSetOffset: (trackId: string, offsetMs: number) => __TAURI_INVOKE<null>("lyrics_repair_set_offset", { trackId, offsetMs }),
 	/**
 	 *  `media:playback-state` — show this track on every OS surface.
 	 * 
@@ -1648,6 +1680,16 @@ export type CachedToolStatus = {
 	timestamp: number,
 };
 
+/**  What looking for chapters before a download found. */
+export type ChapterLookup = {
+	/**  The chapters in order, or empty when there is nothing to split. */
+	chapters: DownloadChapter[],
+	/**  Indexes of the chapters the library already holds. */
+	owned: number[],
+	/**  Whether splitting can run here. It needs ffmpeg. */
+	canSplit: boolean,
+};
+
 /**
  *  The compact size the renderer asked for.
  * 
@@ -1825,6 +1867,8 @@ export type DiscordMusicPresenceActivity = {
 	duration: number,
 	/**  Current playhead position in seconds. */
 	currentTime: number,
+	/**  Song seconds played per real second. Absent means normal speed. */
+	playbackRate?: number,
 };
 
 /**
@@ -2107,6 +2151,28 @@ export type DoctorSeverity =
 /**  Worth knowing; nothing is wrong with the file on disk. */
 "info";
 
+/**
+ *  One chapter of a long video, as one song of a split download.
+ * 
+ *  The song's identity is the video id plus its times, never its title: titles
+ *  repeat, can be empty, and are edited by uploaders.
+ */
+export type DownloadChapter = {
+	/**
+	 *  Position in the video, from 1. Becomes the track number, and stays the
+	 *  same when only some of the chapters are downloaded.
+	 */
+	index: number,
+	/**  The title the uploader gave it. Untrusted, and empty when there is none. */
+	title: string,
+	/**  Where it starts, in milliseconds. */
+	startMs: number,
+	/**  Where it ends, in milliseconds. */
+	endMs: number,
+	/**  The file it became. Set only once the split is done. */
+	filePath?: string | null,
+};
+
 /**  Where finished downloads land, plus whether that is still the default. */
 export type DownloadLocation = {
 	/**  The directory downloads are written to. */
@@ -2197,6 +2263,19 @@ export type DownloadQueueItem = {
 	batchSourceTitle?: string | null,
 	/**  Whether finishing the batch should create a playlist. */
 	batchCreatePlaylist?: boolean | null,
+	/**
+	 *  The chapters to save as separate songs. Absent for an ordinary download.
+	 * 
+	 *  Once the item is [`DownloadQueueStatus::Done`] these are the songs that
+	 *  were written, each with its `file_path`, and the item's own `file_path`
+	 *  stays empty.
+	 */
+	chapters?: DownloadChapter[] | null,
+	/**
+	 *  How many of its songs could not be added to the library. Absent when
+	 *  none are missing, or before the import was tried. Never persisted.
+	 */
+	unimported?: number | null,
 	/**  Enqueue time, epoch milliseconds. Orders the queue. */
 	enqueuedAt: number,
 	/**  Start time, epoch milliseconds. */
@@ -2276,6 +2355,8 @@ export type EnqueueDownloadInput = {
 	batchSourceTitle?: string | null,
 	/**  Whether finishing the batch should create a playlist. */
 	batchCreatePlaylist?: boolean | null,
+	/**  The chapters to save as separate songs. Absent means one file. */
+	chapters?: DownloadChapter[] | null,
 };
 
 /**
@@ -2785,6 +2866,45 @@ export type LyricsBatchTrack = {
 	durationSeconds?: number | null,
 };
 
+/**  One search result the user can pick. */
+export type LyricsCandidate = {
+	/**  The directory's record id. */
+	id: number,
+	/**  Song title as the directory has it. */
+	title: string,
+	/**  Artist as the directory has it. */
+	artist: string,
+	/**  Album, when the record names one. */
+	album: string | null,
+	/**  Length in seconds, when the record has one. */
+	durationSeconds: number | null,
+	/**  The timed document, when the record has usable timed lines. */
+	syncedLrc: string | null,
+	/**  Plain text, when the record has it. */
+	plain: string | null,
+};
+
+/**  Which lyrics a track shows, as the user last chose. */
+export type LyricsChoice = 
+/**  The automatic source ladder. */
+"auto" | 
+/**  A result the user picked from a search. */
+"picked" | 
+/**  The user said this song has no lyrics. */
+"none";
+
+/**  A track's lyrics repair, plus what to prefill a new search with. */
+export type LyricsRepair = {
+	/**  Which lyrics the track shows. */
+	choice: LyricsChoice,
+	/**  Shift for timed lines in milliseconds, positive meaning later. */
+	offsetMs: number,
+	/**  The track's title with upload noise removed. */
+	searchTitle: string,
+	/**  The track's artist, or empty when the tags name none. */
+	searchArtist: string,
+};
+
 /**  The `lyrics:fetch` result. */
 export type LyricsResult = {
 	/**  Timestamped lyrics, or `None` when only plain text (or nothing) exists. */
@@ -2978,6 +3098,13 @@ export type NowPlaying = {
 	duration: number,
 	/**  Playhead position in seconds. */
 	currentTime: number,
+	/**
+	 *  Song seconds played per real second. Absent means normal speed.
+	 * 
+	 *  Nothing on the OS surfaces reads it (see [`crate::os`]); Discord's
+	 *  countdown does.
+	 */
+	playbackRate?: number,
 	/**  Cover URL, or `None` when the track carries no art. */
 	albumArt: string | null,
 };
@@ -3388,6 +3515,11 @@ export type RecordPlayInput = {
 	trackId: string,
 	/**  How many seconds of it were actually heard. */
 	playedSeconds: number,
+	/**
+	 *  How long the listener spent hearing them: `played_seconds` at the speed
+	 *  it was played at. Only dates the scrobble; absent means normal speed.
+	 */
+	realSeconds?: number | null,
 	/**
 	 *  Track length in seconds, or `null` when unknown (a radio stream).
 	 * 

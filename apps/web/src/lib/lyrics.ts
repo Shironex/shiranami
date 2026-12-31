@@ -132,3 +132,16 @@ export function karaokeTokens(text: string, lineDuration: number): KaraokeToken[
     };
   });
 }
+
+/** The largest shift either way; the backend clamps to the same bound. */
+export const LYRICS_OFFSET_LIMIT_MS = 600_000;
+
+export function clampLyricsOffset(offsetMs: number): number {
+  return Math.round(Math.max(-LYRICS_OFFSET_LIMIT_MS, Math.min(LYRICS_OFFSET_LIMIT_MS, offsetMs)));
+}
+
+/** Every line moved by `offsetMs`, positive meaning later. */
+export function shiftLines(lines: LyricLine[] | null, offsetMs: number): LyricLine[] | null {
+  if (!lines || offsetMs === 0) return lines;
+  return lines.map(line => ({ ...line, time: line.time + offsetMs / 1000 }));
+}

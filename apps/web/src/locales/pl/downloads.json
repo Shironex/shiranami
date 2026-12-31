@@ -9,9 +9,11 @@
     "queued": "Oczekuje",
     "active": "Pobieranie",
     "converting": "Konwertowanie",
+    "splitting": "Dzielenie",
     "done": "Pobrano",
     "error": "Niepowodzenie",
-    "canceled": "Anulowano"
+    "canceled": "Anulowano",
+    "unimported": "Brakujące utwory: {{count}}. Shiranami spróbuje je dodać po następnym uruchomieniu."
   },
   "action": {
     "cancel": "Anuluj",
@@ -23,7 +25,8 @@
     "cancelAll": "Anuluj wszystko",
     "cancelAllConfirm": "Anulować wszystkie pobierania? Trwające pobierania zostaną zatrzymane, a kolejka wyczyszczona.",
     "cancelAllConfirmAction": "Anuluj wszystko",
-    "keep": "Zostaw"
+    "keep": "Zostaw",
+    "remove": "Usuń z listy"
   },
   "paused": {
     "banner": "Kolejka wstrzymana — pobierania nie ruszą, dopóki ich nie wznowisz."
@@ -53,6 +56,7 @@
     "progress": "Postęp pobierania {{title}}",
     "pauseQueue": "Wstrzymaj kolejkę pobierań",
     "resumeQueue": "Wznów kolejkę pobierań",
-    "cancelAll": "Anuluj wszystkie pobierania"
+    "cancelAll": "Anuluj wszystkie pobierania",
+    "remove": "Usuń z listy: {{title}}"
   }
 }

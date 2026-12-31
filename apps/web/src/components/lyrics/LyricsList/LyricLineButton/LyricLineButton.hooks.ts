@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { cn } from '@/lib/utils';
 import { karaokeElapsed, karaokeTokens } from '@/lib/lyrics';
+import { useEffectiveSpeed } from '@/lib/playbackSpeed';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
 import { useLyricsAppearanceStore } from '@/stores/useLyricsAppearanceStore';
@@ -59,22 +60,28 @@ export function useLyricLineButton({
  * A seek inside the same line leaves the active index alone, so `_seekCount`
  * keys the spans: every seek remounts them with a freshly measured elapsed.
  * `seek` writes `currentTime` in the same update, so that is always current.
+ *
+ * Lyric times are song time and CSS runs in real time, so delays and word
+ * durations are divided by the playback speed. A speed change re-measures the
+ * same way a seek does (the engine writes `currentTime` with it).
  */
 export function useKaraokeText({ text, time, duration }: IKaraokeTextProps): IKaraokeTextView {
   const chosen = useLyricsAppearanceStore(s => s.lyricsAnimation);
   const reducedMotion = useReducedMotion();
   const isPlaying = usePlaybackStore(s => s.isPlaying);
   const seekCount = usePlaybackStore(s => s._seekCount);
+  const speed = useEffectiveSpeed();
   const animation = reducedMotion ? 'off' : chosen;
 
   const timedWords = useMemo(() => {
     const elapsed = karaokeElapsed(usePlaybackStore.getState().currentTime, time, duration);
     return karaokeTokens(text, duration).map(token => ({
       ...token,
-      delay: token.start - elapsed,
+      delay: (token.start - elapsed) / speed,
+      duration: token.duration / speed,
     }));
     // `animation` too: switching style remounts the spans, so re-measure then.
-  }, [text, time, duration, seekCount, animation]);
+  }, [text, time, duration, seekCount, animation, speed]);
 
   const playState = isPlaying ? 'running' : 'paused';
   const words: IKaraokeWord[] = timedWords.map(word => {
@@ -98,5 +105,5 @@ export function useKaraokeText({ text, time, duration }: IKaraokeTextProps): IKa
     };
   });
 
-  return { animation, syncKey: `${time}:${seekCount}:${animation}`, words };
+  return { animation, syncKey: `${time}:${seekCount}:${speed}:${animation}`, words };
 }

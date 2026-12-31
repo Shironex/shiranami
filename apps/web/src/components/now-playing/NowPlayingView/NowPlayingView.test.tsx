@@ -1,10 +1,12 @@
 import type { ReactElement } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { RenderResult } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Track } from '@/stores/types';
+import { useInterfaceStore } from '@/stores/useInterfaceStore';
 import { usePlaybackStore } from '@/stores/usePlaybackStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 import { useUIStore } from '@/stores/useUIStore';
 import { useViewStore } from '@/stores/useViewStore';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -67,6 +69,8 @@ function renderView(ui: ReactElement): RenderResult {
 
 function reset(): void {
   usePlaybackStore.setState({ currentTrack: null, duration: 0, isPlaying: false });
+  useInterfaceStore.setState({ playerSpeed: true });
+  useSpeedStore.getState().applyPreset('normal');
   useUIStore.setState({ nowPlayingPanel: 'lyrics', vinylDisplayEnabled: false });
   useViewStore.setState({ activeView: 'now-playing', previousView: 'library' });
 }
@@ -109,6 +113,18 @@ describe('NowPlayingView', () => {
     renderView(<NowPlayingView />);
 
     expect(screen.queryByText(/BPM/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the way back to normal speed in reach, even with the button switched off', () => {
+    usePlaybackStore.setState({ currentTrack: makeTrack(), duration: 215 });
+    useInterfaceStore.setState({ playerSpeed: false });
+    useSpeedStore.getState().applyPreset('slowed');
+
+    renderView(<NowPlayingView />);
+    expect(screen.getByRole('button', { name: 'Speed 0.85×' })).toBeInTheDocument();
+
+    act(() => useSpeedStore.getState().applyPreset('normal'));
+    expect(screen.queryByRole('button', { name: /^Speed/ })).not.toBeInTheDocument();
   });
 
   it('swaps the album-art card for the vinyl record when the display is enabled', () => {

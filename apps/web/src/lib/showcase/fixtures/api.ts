@@ -281,6 +281,8 @@ export function createShowcaseApi(): ShowcaseApi {
         isDefault: true,
       }),
       search: async query => searchResults(query),
+      findChapters: async () => ({ chapters: [], owned: [], canSplit: true }),
+      cancelFindChapters: noop,
       suggest: async query => searchSuggestions(query),
     },
     playlist: {

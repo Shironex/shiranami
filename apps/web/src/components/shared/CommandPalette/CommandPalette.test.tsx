@@ -4,6 +4,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import type { Track } from '@/stores/types';
 import type { ListeningHistoryEntry } from '@/types/electron';
 import { useLibraryStore } from '@/stores/useLibraryStore';
+import { useSpeedStore } from '@/stores/useSpeedStore';
 import CommandPalette from './CommandPalette';
 
 // The palette reads recently-played history via react-query, so it needs a
@@ -169,5 +170,20 @@ describe('CommandPalette · recently played', () => {
     const recentGroup = await findRecentGroup();
     expect(within(recentGroup).getAllByRole('option')).toHaveLength(1);
     expect(within(recentGroup).getByText('Rainy afternoon')).toBeInTheDocument();
+  });
+
+  it('applies a speed preset and closes', () => {
+    seedLibrary([]);
+    setRecent([]);
+    renderPalette();
+    openPalette();
+
+    fireEvent.click(screen.getByRole('option', { name: 'Slowed + reverb' }));
+    expect(useSpeedStore.getState()).toMatchObject({ speed: 0.85, reverb: 0.5 });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    openPalette();
+    fireEvent.click(screen.getByRole('option', { name: 'Normal' }));
+    expect(useSpeedStore.getState()).toMatchObject({ speed: 1, reverb: 0 });
   });
 });

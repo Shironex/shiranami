@@ -77,6 +77,8 @@ fn hydrate_download_queue(app: &AppHandle) {
         let Some(queue) = state.deferred().downloads.clone() else {
             return;
         };
+        // On its own: what a crash left can take a while to delete.
+        tauri::async_runtime::spawn(shiranami_downloader::split::staging::sweep());
         // Never fails: the crate logs a failed read and starts empty, because
         // v1's call sat inside IPC registration where a throw would silently
         // skip every handler registered after it.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   findActiveLine,
+  shiftLines,
   isInstrumentalGap,
   KARAOKE_MAX_LINE_SECONDS,
   KARAOKE_MIN_LINE_SECONDS,
@@ -116,5 +117,19 @@ describe('karaokeTokens', () => {
   it('returns no words for blank text', () => {
     expect(karaokeTokens('', 3)).toEqual([]);
     expect(karaokeTokens('   ', 3).some(t => t.isWord)).toBe(false);
+  });
+});
+
+describe('shiftLines', () => {
+  const lines = [{ time: 1, text: 'a' }];
+
+  it('moves lines later for a positive offset and earlier for a negative one', () => {
+    expect(shiftLines(lines, 500)?.[0].time).toBe(1.5);
+    expect(shiftLines(lines, -1500)?.[0].time).toBe(-0.5);
+  });
+
+  it('keeps the same array when there is nothing to shift', () => {
+    expect(shiftLines(lines, 0)).toBe(lines);
+    expect(shiftLines(null, 500)).toBeNull();
   });
 });

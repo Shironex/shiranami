@@ -88,6 +88,11 @@ export const IPC_CHANNELS = {
     saveBatch: 'lyrics:save-batch',
     saveCancel: 'lyrics:save-cancel',
     saveProgress: 'lyrics:save-progress',
+    // Repair (v2-only): the user's corrections to one track's lyrics.
+    repairGet: 'lyrics:repair-get',
+    repairSearch: 'lyrics:repair-search',
+    repairSetContent: 'lyrics:repair-set-content',
+    repairSetOffset: 'lyrics:repair-set-offset',
   },
   weather: {
     geocode: 'weather:geocode',
@@ -176,6 +181,9 @@ export const IPC_CHANNELS = {
     installDependencies: 'downloader:install-dependencies',
     // Automatic yt-dlp and ffmpeg updates (v2-only): the persisted record.
     getAutoUpdateStatus: 'downloader:get-auto-update-status',
+    // Chapters of a long video, asked for before it is downloaded (v2-only).
+    findChapters: 'downloader:find-chapters',
+    cancelFindChapters: 'downloader:cancel-find-chapters',
     // Download-queue manager (persisted main-process queue with concurrency).
     enqueue: 'downloader:queue-enqueue',
     cancel: 'downloader:queue-cancel',
@@ -383,6 +391,8 @@ export const V2_ONLY_CHANNELS = [
   'doctor:progress',
   'downloader:queue-retry',
   'downloader:queue-retry-all',
+  'downloader:find-chapters',
+  'downloader:cancel-find-chapters',
   'companion:get-state',
   'companion:set-name',
   'companion:set-species',
@@ -399,6 +409,10 @@ export const V2_ONLY_CHANNELS = [
   'lyrics:save-batch',
   'lyrics:save-cancel',
   'lyrics:save-progress',
+  'lyrics:repair-get',
+  'lyrics:repair-search',
+  'lyrics:repair-set-content',
+  'lyrics:repair-set-offset',
   'library:folders-changed',
   'radio:now-playing',
   'radio:log:record',

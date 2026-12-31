@@ -2,8 +2,8 @@
 //!
 //! A file of its own because `lint:meta` forbids a `macro_rules!` in a `mod.rs`
 //! — a manifest declares and re-exports, it does not implement — and because
-//! twenty-five paths in one place is easier to check against
-//! `packages/contracts/src/ipc/channels.ts` than twenty-five scattered across
+//! twenty-seven paths in one place is easier to check against
+//! `packages/contracts/src/ipc/channels.ts` than twenty-seven scattered across
 //! four modules.
 //!
 //! The order is v1's `IPC_CHANNELS.downloader` order, not alphabetical, so the
@@ -35,6 +35,9 @@ macro_rules! commands {
                 crate::commands::downloader::fetch::downloader_suggest,
                 crate::commands::downloader::fetch::downloader_download,
                 crate::commands::downloader::fetch::downloader_get_stream_url,
+                // ── chapters of a long video (v2-only) ───────────────────
+                crate::commands::downloader::chapters::downloader_find_chapters,
+                crate::commands::downloader::chapters::downloader_cancel_find_chapters,
                 // ── the queue ────────────────────────────────────────────
                 crate::commands::downloader::queue::downloader_queue_enqueue,
                 crate::commands::downloader::queue::downloader_queue_cancel,

@@ -31,6 +31,39 @@ pub enum DownloadQueueStatus {
     Canceled,
 }
 
+/// One chapter of a long video, as one song of a split download.
+///
+/// The song's identity is the video id plus its times, never its title: titles
+/// repeat, can be empty, and are edited by uploaders.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadChapter {
+    /// Position in the video, from 1. Becomes the track number, and stays the
+    /// same when only some of the chapters are downloaded.
+    pub index: u32,
+    /// The title the uploader gave it. Untrusted, and empty when there is none.
+    pub title: String,
+    /// Where it starts, in milliseconds.
+    pub start_ms: u32,
+    /// Where it ends, in milliseconds.
+    pub end_ms: u32,
+    /// The file it became. Set only once the split is done.
+    #[specta(optional)]
+    pub file_path: Option<String>,
+}
+
+/// What looking for chapters before a download found.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, Type)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterLookup {
+    /// The chapters in order, or empty when there is nothing to split.
+    pub chapters: Vec<DownloadChapter>,
+    /// Indexes of the chapters the library already holds.
+    pub owned: Vec<u32>,
+    /// Whether splitting can run here. It needs ffmpeg.
+    pub can_split: bool,
+}
+
 /// One item in the download queue.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Type)]
 #[serde(rename_all = "camelCase")]
@@ -72,6 +105,17 @@ pub struct DownloadQueueItem {
     /// Whether finishing the batch should create a playlist.
     #[specta(optional)]
     pub batch_create_playlist: Option<bool>,
+    /// The chapters to save as separate songs. Absent for an ordinary download.
+    ///
+    /// Once the item is [`DownloadQueueStatus::Done`] these are the songs that
+    /// were written, each with its `file_path`, and the item's own `file_path`
+    /// stays empty.
+    #[specta(optional)]
+    pub chapters: Option<Vec<DownloadChapter>>,
+    /// How many of its songs could not be added to the library. Absent when
+    /// none are missing, or before the import was tried. Never persisted.
+    #[specta(optional)]
+    pub unimported: Option<u32>,
     /// Enqueue time, epoch milliseconds. Orders the queue.
     #[specta(type = Number)]
     pub enqueued_at: i64,
@@ -123,4 +167,7 @@ pub struct EnqueueDownloadInput {
     /// Whether finishing the batch should create a playlist.
     #[specta(optional)]
     pub batch_create_playlist: Option<bool>,
+    /// The chapters to save as separate songs. Absent means one file.
+    #[specta(optional)]
+    pub chapters: Option<Vec<DownloadChapter>>,
 }

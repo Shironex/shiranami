@@ -38,6 +38,7 @@ const PLAYER_TOGGLES: PlayerElementKey[] = [
   'playerAmbience',
   'playerCompactButton',
   'playerVisualizerButton',
+  'playerSpeed',
   'playerLyricsButton',
   'playerQueueButton',
   'playerVolume',

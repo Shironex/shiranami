@@ -62,12 +62,13 @@ use shiranami_core::error::ErrorPayload;
 use shiranami_core::models::lyrics::LyricsResult;
 use shiranami_integrations::lyrics::{
     LyricsBatchProgress, LyricsBatchSummary, LyricsBatchTrack, LyricsRequest, LyricsService,
-    save_lyrics_for_tracks,
+    ProgressFn, save_lyrics_for_tracks,
 };
 use tauri::{AppHandle, State};
 use tauri_specta::Event as _;
 use tokio_util::sync::CancellationToken;
 
+use super::lyrics_repair::{RepairGate, chosen_track_ids, repaired_result};
 use crate::error::{CommandResult, WireResultExt as _, bad_request, not_booted};
 use crate::events::LyricsSaveProgress as LyricsSaveProgressEvent;
 use crate::state::AppState;
@@ -106,6 +107,10 @@ pub const LYRICS_SAVE_DISABLED_CODE: &str = "lyrics.save_disabled";
 /// The five arguments are v1's, in v1's order. `album`, `duration` and
 /// `filePath` are optional: a radio stream has none of the three, and the
 /// service falls back to LRCLIB alone when there is no path to probe beside.
+///
+/// `trackId` names a library row. When the user repaired that track's lyrics
+/// (`picked` or `none`), the stored answer is returned and no file, cache or
+/// network is consulted, so nothing is written back either.
 #[tauri::command]
 #[specta::specta]
 pub async fn lyrics_fetch(
@@ -115,16 +120,51 @@ pub async fn lyrics_fetch(
     album: Option<String>,
     duration: Option<f64>,
     file_path: Option<String>,
+    track_id: Option<String>,
 ) -> CommandResult<LyricsResult> {
-    let request = build_request(title, artist, album, duration, file_path)?;
+    let asked = FetchArgs {
+        title,
+        artist,
+        album,
+        duration,
+        file_path,
+        track_id,
+    };
+    fetch_for(&state, asked).await
+}
 
-    let service = state
-        .deferred()
-        .lyrics
-        .as_ref()
-        .ok_or_else(|| not_booted("the lyrics service"))?;
+/// The arguments of [`lyrics_fetch`].
+#[derive(Default)]
+pub(super) struct FetchArgs {
+    pub(super) title: String,
+    pub(super) artist: String,
+    pub(super) album: Option<String>,
+    pub(super) duration: Option<f64>,
+    pub(super) file_path: Option<String>,
+    pub(super) track_id: Option<String>,
+}
 
-    service.fetch(&request).await.wire()
+/// [`lyrics_fetch`] over a plain state, so a test can drive it.
+pub(super) async fn fetch_for(state: &AppState, asked: FetchArgs) -> CommandResult<LyricsResult> {
+    if let Some(track_id) = asked.track_id.as_deref()
+        && let Some(repaired) = repaired_result(state, track_id).await?
+    {
+        return Ok(repaired);
+    }
+
+    let mut request = build_request(
+        asked.title,
+        asked.artist,
+        asked.album,
+        asked.duration,
+        asked.file_path,
+    )?;
+    request.track_id = asked.track_id;
+
+    lyrics_service(state)?
+        .fetch_gated(&request, &RepairGate(state))
+        .await
+        .wire()
 }
 
 /// `lyrics:save-cancel` — stop the active write-back run.
@@ -173,7 +213,29 @@ pub async fn lyrics_save_batch(
     let emit_app = app.clone();
     let progress = move |progress: LyricsBatchProgress| emit(&emit_app, progress);
 
-    Ok(save_lyrics_for_tracks(&service, &tracks, guard.token(), &progress).await)
+    save_batch_for(&state, &service, tracks, guard.token(), &progress).await
+}
+
+/// The run itself. A track whose lyrics the user chose must not get an automatic
+/// lyric file: that file would hold the very match they replaced or refused.
+pub(super) async fn save_batch_for(
+    state: &AppState,
+    service: &LyricsService,
+    tracks: Vec<LyricsBatchTrack>,
+    cancel: &CancellationToken,
+    progress: ProgressFn<'_>,
+) -> CommandResult<LyricsBatchSummary> {
+    // Those already chosen cost no lookup; one chosen during the run is caught
+    // by the gate.
+    let chosen = chosen_track_ids(state).await?;
+    let (left_alone, pending): (Vec<_>, Vec<_>) = tracks
+        .into_iter()
+        .partition(|track| chosen.contains(&track.id));
+
+    let mut summary =
+        save_lyrics_for_tracks(service, &pending, &RepairGate(state), cancel, progress).await;
+    summary.skipped += left_alone.len();
+    Ok(summary)
 }
 
 /// Emit one progress tick.
@@ -193,7 +255,7 @@ fn emit(app: &AppHandle, progress: LyricsBatchProgress) {
 }
 
 /// The service, or the not-booted error every lyrics command answers with.
-fn lyrics_service(state: &AppState) -> CommandResult<std::sync::Arc<LyricsService>> {
+pub(super) fn lyrics_service(state: &AppState) -> CommandResult<std::sync::Arc<LyricsService>> {
     state
         .deferred()
         .lyrics
@@ -331,6 +393,7 @@ fn build_request(
         album,
         duration_seconds: duration,
         file_path: file_path.map(PathBuf::from),
+        track_id: None,
     })
 }
 

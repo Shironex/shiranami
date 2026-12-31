@@ -7,6 +7,7 @@ import { Maximize2, Mic2, Minimize2, Music, Pin } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { PlayerControls } from '../PlayerControls';
 import { SeekBar } from '../SeekBar';
+import { SpeedControl } from '../SpeedControl';
 import { VolumeControl } from '../VolumeControl';
 import { TimeDisplay } from '../TimeDisplay';
 import { CompactFavoriteButton } from './CompactFavoriteButton';
@@ -41,6 +42,7 @@ export default function CompactPlayer() {
     compactShowVolume,
     compactShowFavorite,
     compactShowLyrics,
+    showSpeed,
     showSeekBar,
     lyricsOpen,
     showLyricsPanel,
@@ -114,6 +116,8 @@ export default function CompactPlayer() {
                 </TooltipContent>
               </Tooltip>
             )}
+
+            {showSpeed && <SpeedControl side="bottom" />}
 
             <Tooltip>
               <TooltipTrigger asChild>

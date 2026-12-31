@@ -139,8 +139,11 @@ impl RadioNowPlaying {
     }
 }
 
-/// The best-effort half of [`RadioNowPlaying::new`].
-fn split_artist_title(raw: &str) -> (Option<String>, Option<String>) {
+/// Split `Artist - Title` at the first dash with a space on both sides.
+///
+/// Both halves or neither. The spaces matter: `Jay-Z` holds no separator.
+#[must_use]
+pub fn split_artist_title(raw: &str) -> (Option<String>, Option<String>) {
     let Some((artist, title)) = raw.split_once(ARTIST_TITLE_SEPARATOR) else {
         return (None, None);
     };

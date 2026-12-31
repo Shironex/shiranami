@@ -21,6 +21,7 @@ fn playing() -> DiscordMusicPresenceActivity {
         album: "THE BOOK 3".to_owned(),
         duration: 222.0,
         current_time: 60.0,
+        playback_rate: 1.0,
     }
 }
 
@@ -209,6 +210,40 @@ fn a_playhead_past_the_end_clamps_to_now() {
         NOW_MS,
     );
     assert_eq!(card.end_timestamp_ms, Some(NOW_MS));
+}
+
+/// Discord counts down in real time, so a slowed track ends later than its song
+/// time suggests and a sped up one sooner.
+#[test]
+fn the_countdown_follows_the_playback_rate() {
+    let ends_at = |playback_rate: f64, current_time: f64, now_ms: i64| {
+        build_presence(
+            Some(&DiscordMusicPresenceActivity {
+                playback_rate,
+                current_time,
+                ..playing()
+            }),
+            &settings(),
+            now_ms,
+        )
+        .end_timestamp_ms
+    };
+
+    // 162 s of song left.
+    assert_eq!(ends_at(0.75, 60.0, NOW_MS), Some(NOW_MS + 216_000));
+    assert_eq!(ends_at(1.2, 60.0, NOW_MS), Some(NOW_MS + 135_000));
+    assert_eq!(
+        ends_at(0.75, 72.0, NOW_MS + 16_000),
+        ends_at(0.75, 60.0, NOW_MS),
+        "a refresh sixteen seconds later names the same end, so the card never jumps"
+    );
+    for unusable in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert_eq!(
+            ends_at(unusable, 60.0, NOW_MS),
+            Some(NOW_MS + 162_000),
+            "a rate of {unusable} counts as normal speed"
+        );
+    }
 }
 
 #[test]

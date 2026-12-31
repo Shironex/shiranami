@@ -10,9 +10,11 @@ export function useSearchResultRow({
   isPreviewPlaying,
   onPreview,
   onDownload,
+  onCancelCheck,
 }: ISearchResultRowProps): ISearchResultRowView {
   const { t } = useTranslation('search');
 
+  const isChecking = downloadState.status === 'checking';
   const isDownloading =
     downloadState.status === 'downloading' || downloadState.status === 'converting';
   const isDone = downloadState.status === 'done';
@@ -22,7 +24,8 @@ export function useSearchResultRow({
   const isPreviewLoading = previewLoadingId === result.id;
 
   let downloadAriaLabel: string;
-  if (isDownloading) downloadAriaLabel = t('downloadingAria', { title: result.title });
+  if (isChecking || isDownloading)
+    downloadAriaLabel = t('downloadingAria', { title: result.title });
   else if (isDone) downloadAriaLabel = t('addedAria', { title: result.title });
   else if (isError) downloadAriaLabel = t('retryDownloadAria', { title: result.title });
   else downloadAriaLabel = t('downloadAria', { title: result.title });
@@ -35,6 +38,7 @@ export function useSearchResultRow({
   }
 
   return {
+    isChecking,
     isDownloading,
     isDone,
     isError,
@@ -42,7 +46,7 @@ export function useSearchResultRow({
     isPreviewLoading,
     showThumbnail: Boolean(result.thumbnail),
     previewLabel: isPreviewActive ? t('pausePreview') : t('preview'),
-    downloadingLabel: t('downloading'),
+    downloadingLabel: t(isChecking ? 'checking' : 'downloading'),
     addedLabel: t('addedToLibrary'),
     errorLabel: t('downloadError'),
     downloadAriaLabel,
@@ -51,9 +55,13 @@ export function useSearchResultRow({
     viewCountLabel,
     durationLabel: formatDuration(result.duration),
     progressAriaLabel: t('downloadProgressAria'),
+    downloadStatus: downloadState.status === 'checking' ? 'downloading' : downloadState.status,
+    cancelTitle: t('action.cancel', { ns: 'downloads' }),
+    cancelAriaLabel: t('a11y.cancelDownload', { ns: 'downloads', title: result.title }),
     downloadButtonClassName:
       downloadState.status === 'idle' ? 'opacity-0 group-hover:opacity-100' : undefined,
     onPreviewClick: () => onPreview(result),
     onDownloadClick: () => onDownload(result),
+    onCancelCheckClick: () => onCancelCheck(result),
   };
 }
