@@ -6,7 +6,7 @@ How CI is wired and what to do when something fails.
 
 | File                                         | Trigger               | Purpose                                                 |
 | -------------------------------------------- | --------------------- | ------------------------------------------------------- |
-| `.github/workflows/ci.yml`                   | push / PR to `master` | Lint, typecheck, test, mock mode, landing build         |
+| `.github/workflows/ci.yml`                   | push / PR to `master` | Lint, typecheck, test, mock mode, landing, server image |
 | `.github/workflows/rust-checks.yml`          | push / PR, Rust paths | fmt, clippy, `cargo test`, drift guard, analyser canary |
 | `.github/workflows/visual-windows.yml`       | dispatch / label      | WebView2 CDP visual check on Windows (opt-in)           |
 | `.github/workflows/release.yml`              | release published     | Package macOS + Windows builds, upload to release       |
@@ -15,7 +15,11 @@ How CI is wired and what to do when something fails.
 | `.github/workflows/mirror-issue-labels.yml`  | PR open / edit        | Copy labels from linked issues onto the PR              |
 | `.github/workflows/dependabot-automerge.yml` | Dependabot PR         | Auto-approve and `--auto` squash-merge patch updates    |
 
-`ci.yml` aggregates lint / typecheck / test / mobile / landing through a final `ci-result` job that fails if any required job failed or was cancelled. Skipped jobs (when paths-filter excludes them) do not fail the gate.
+`ci.yml` aggregates lint / typecheck / test / mobile / landing / server image through a final `ci-result` job that fails if any required job failed or was cancelled. Skipped jobs (when paths-filter excludes them) do not fail the gate.
+
+## Server image
+
+The `Server Image` job builds `Dockerfile.server`, the image Coolify deploys from `master`, then starts it against Postgres and Redis and waits for `/api/health`. It runs when the server, the contracts package, `patches/**` or a root config file such as the lockfile changes. The database is empty (no migrations), so it proves that the image builds, that every runtime module loads and that the server starts, not that queries work.
 
 ## Mobile
 

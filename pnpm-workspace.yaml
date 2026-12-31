@@ -31,6 +31,12 @@ overrides:
   # an unbounded floor here resolves to devalue 6.x, a major @astrojs/react
   # doesn't declare and hasn't been tested against; that's Phase 3 scope.
   devalue: '>=5.9.2 <6'
+  # astro 7.4.7 declares `^6.0.3`, which the line above held a major below.
+  # Exact 6.0.4 (Nov 24), for astro only; @astrojs/react stays on 5.
+  'astro>devalue': 6.0.4
+  # astro 7.4.7 declares `^1.9.1` (Oct 9); the smol-toml floor below would
+  # keep the locked 1.9.0.
+  'astro>smol-toml': 1.9.1
   yaml: 2.8.4
   postcss: '>=8.5.18'
   lodash: 4.18.1
@@ -124,9 +130,17 @@ overrides:
   'smol-toml': '>=1.7.1'
   # prisma (apps/server) bundles mysql2 regardless of driver even though the
   # project is Postgres-only via @prisma/adapter-pg; auth-plugin downgrade
-  # leaking plaintext credentials plus a decompression-bomb DoS, both fixed
-  # at this floor.
-  mysql2: '>=3.23.1'
+  # leaking plaintext credentials plus a decompression-bomb DoS, fixed from
+  # 3.23.1, and GHSA-f763-mv98-7rv9, fixed from 3.25.0. Exact 3.27.0 (Dec 15):
+  # a floor would pick up releases under the 7 day release age gate that pnpm
+  # 10.9.0 does not enforce.
+  mysql2: 3.27.0
+  # mysql2 3.27.0 declares `^1.10.0`, which resolves 1.10.6 (Dec 24), under the
+  # 7 day release age gate. Held at 1.10.5 (Dec 12); drop once 1.10.6 has aged.
+  'mysql2>sql-escaper': 1.10.5
+  # @commitlint and @nestjs/config (which pins 1.52.0 exactly) pull es-toolkit;
+  # GHSA-mc5p-3gj7-h877, fixed from 1.53.1. Exact 1.53.2 (Nov 6).
+  'es-toolkit@<1.53.1': 1.53.2
   # root devDep chain vite > postcss pulls nanoid@3 (separate from the
   # nanoid@5 used directly in apps/server, hence the scoped `@3` syntax,
   # same pattern as brace-expansion above); DoS fix floor.
@@ -142,27 +156,42 @@ overrides:
   # relax to floors once they have aged.
   '@monogrid/gainmap-js': 3.4.0
   draco3d: 1.5.7
-  # Expo SDK 57.0.32 (@expo/cli, @expo/config, @expo/metro-config) asks for
-  # glob ^14.0.3. glob 14.0.4 and @isaacs/nonrecursive-glob-match 1.1.0 came
-  # out on November 5 and 6, under the 7 day release age gate that pnpm 10.9.0
-  # does not enforce. Held at the last aged releases; glob 14.0.7 (Nov 29) and
-  # minimatch 11.0.10 (Nov 30) are the newest aged releases and carry the
-  # GHSA-c6wh-w8c3-cv3g and GHSA-3924-r96c-gp9w fixes (14.0.6 and 11.0.10).
-  # glob 13.0.7 (Nov 6) fixes GHSA-3g3m-2fjr-6pw4 on the 13 line. Relax to
-  # floors once the newer ones have aged.
+  # One glob and one minimatch for every consumer of glob 10 and up and of
+  # minimatch 9 and up, and they have to move together: minimatch 11 returns
+  # strings and Matcher objects where 9 and 10 returned RegExps, which glob
+  # 10.5.0 and 13.0.7 test with `instanceof RegExp`, so wildcards under them
+  # would stop matching without an error. glob 14.0.7 (Nov 29) and minimatch
+  # 11.0.10 (Nov 30) clear GHSA-3g3m-2fjr-6pw4, GHSA-qxr8-q827-836c,
+  # GHSA-g3hv-75wg-m249 and GHSA-c859-jr93-m5j4. Both exact: newer releases may
+  # be under the 7 day release age gate that pnpm 10.9.0 does not enforce. glob
+  # 7 and 8 stay on minimatch 3 and 5.
+  'glob@>=10 <14.0.6': 14.0.7
   'glob@14': 14.0.7
-  'glob@13': 13.0.7
+  'minimatch@>=9 <11': 11.0.10
   'minimatch@11': 11.0.10
   # cross-spawn 7.0.6 (eslint and others): GHSA-ghv9-86vm-4v8m and two more,
   # fixed from 7.1.1. Floor on the 7 line; 7.1.2 is Nov 29, aged.
   'cross-spawn@<7.1.1': ^7.1.1
-  # @expo/cli and @expo/code-signing-certificates pull node-forge 1.4.2; six
-  # advisories, fixed from 1.4.4 (Nov 23).
-  'node-forge@<1.4.4': ^1.4.4
+  # @expo/cli and @expo/code-signing-certificates declare `^1.3.3`, which
+  # locked 1.4.4; 1.4.5 (Dec 14) fixes GHSA-m29p-c7xq-xwj3 and
+  # GHSA-4f2g-8g52-xpr2. The rest need 1.5.0 (Dec 27), under the 7 day release
+  # age gate until Jan 3 that pnpm 10.9.0 does not enforce. Exact, so nothing
+  # floats past it; raise to 1.5.0 once it has aged.
+  'node-forge@<1.4.5': 1.4.5
   # vite's optional terser peer resolved 5.47.1; GHSA-6jpm-p5cq-9q44, fixed
   # from 5.51.3 (5.51.4 is Nov 20, aged).
   'terser@<5.51.3': ^5.51.3
-  '@isaacs/nonrecursive-glob-match@1': 1.0.3
+  # minimatch 11.0.10 declares `^1.1.0` (Nov 5).
+  '@isaacs/nonrecursive-glob-match@1': 1.1.0
+  # cheerio, css-select and svgo declare css-what 6 or 7; three ReDoS and
+  # injection advisories (GHSA-4x64-245j-54h4 and two more) are fixed only in
+  # 8.1.0 (Dec 2), which is ESM only and loaded by the CommonJS consumers
+  # through require(esm). Drop once the consumers declare 8.
+  'css-what@<8.1.0': 8.1.0
+  # cheerio, its parse5 adapter and stream and @types/jsdom declare parse5 7;
+  # GHSA-wp8c-jm64-5g84 is fixed only in 8.1.1 (Nov 7), ESM only. jsdom
+  # already declares `^8.0.1`.
+  'parse5@>=7 <8.1.1': 8.1.1
   'ip-address@<10.7.4': 10.7.5
   # apps/desktop's @wdio/cli > @wdio/utils > @puppeteer/browsers > proxy-agent >
   # pac-proxy-agent > get-uri pulls basic-ftp@5 (e2e devDep): quadratic-time CPU
